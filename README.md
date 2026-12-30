@@ -1,12 +1,13 @@
 # Pontinho
 
-Placar de Pontinho para usar na mesa. Feito com Svelte 5, TypeScript e Vite.
+Placar de Pontinho para usar na mesa: https://izzr-pontinho.pages.dev Feito com Svelte 5, TypeScript e Vite.
 
 ```bash
 npm install
 npm start      # desenvolvimento
 npm test       # regras do jogo
-npm run build  # gera dist/pontinho-app
+npm run build  # gera dist
+npm run publicar  # testa, compila e publica na Cloudflare
 ```
 
 ## Regras

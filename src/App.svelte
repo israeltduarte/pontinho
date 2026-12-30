@@ -1,5 +1,6 @@
 <script lang="ts">
   import ConfirmRestart from './components/ConfirmRestart.svelte';
+  import CorrectRound from './components/CorrectRound.svelte';
   import Finish from './components/Finish.svelte';
   import Keypad from './components/Keypad.svelte';
   import Lane from './components/Lane.svelte';
@@ -8,18 +9,18 @@
   import { match } from './lib/match.svelte';
 
   let dialog = $state<'settings' | 'restart' | null>(null);
+  let correcting = $state<number | null>(null);
   const close = () => (dialog = null);
   const started = $derived(match.rounds.length > 0);
-  const finished = $derived(match.over && !match.reveal);
 
   $effect(() => match.save());
 </script>
 
 <div class="app">
   <header>
-    <h1>{finished ? 'Fim de jogo' : `Rodada ${match.rounds.length + (match.over ? 0 : 1)}`}</h1>
+    <h1>{match.finished ? 'Fim de jogo' : `Rodada ${match.rounds.length + (match.over ? 0 : 1)}`}</h1>
     <!-- No fim da partida, o painel do vencedor traz essas duas ações. -->
-    {#if !finished}
+    {#if !match.finished}
       <button disabled={!started} onclick={() => match.undo()}>Desfazer</button>
       <button disabled={!started} onclick={() => (dialog = 'restart')}>Novo jogo</button>
     {/if}
@@ -32,15 +33,16 @@
         <Lane {player} />
       {/each}
     </ul>
-    <div class="history"><ScoreSheet /></div>
+    <div class="history"><ScoreSheet oncorrect={(index) => (correcting = index)} /></div>
   </main>
 
   <div class="dock">
-    {#if finished}<Finish />{:else}<Keypad />{/if}
+    {#if match.finished}<Finish />{:else}<Keypad />{/if}
   </div>
 </div>
 
 {#if dialog === 'settings'}<Settings onclose={close} />{/if}
+{#if correcting !== null}<CorrectRound index={correcting} onclose={() => (correcting = null)} />{/if}
 {#if dialog === 'restart'}<ConfirmRestart onclose={close} />{/if}
 
 <style>

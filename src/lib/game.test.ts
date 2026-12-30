@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escape, play, readRound, type Config, type Round } from './game';
+import { correctRound, escape, play, readRound, type Config, type Round } from './game';
 
 const config = (n: number, limit = 100, bursts = 1): Config => ({
   seats: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })),
@@ -52,6 +52,43 @@ describe('leitura da rodada', () => {
   });
   it('espera quando faltam dois', () => {
     expect(readRound(players, { p0: '10' })).toBeNull();
+  });
+});
+
+describe('correção de rodada', () => {
+  it('muda só os totais quando ninguém sai nem volta', () => {
+    const c = correctRound(config(3), [r(10, 0, 20), r(5, 5, 0)], 0, r(30, 0, 20));
+    expect(c.game.players.map((p) => p.total)).toEqual([35, 5, 20]);
+    expect(c.effects).toEqual([]);
+  });
+
+  it('quem volta ao jogo recebe 0 nas rodadas em que não estava', () => {
+    const rounds = [r(120, 0, 20), { p1: 4, p2: 0 }];
+    const c = correctRound(config(3, 100, 0), rounds, 0, r(12, 0, 20));
+    expect(c.rounds[1]).toEqual({ p0: 0, p1: 4, p2: 0 });
+    expect(c.game.players[0]).toMatchObject({ total: 12, out: false });
+    expect(c.effects).toEqual(['J0 volta ao jogo, com 0 nas rodadas em que não estava.']);
+  });
+
+  it('quem sai antes some das rodadas seguintes', () => {
+    const c = correctRound(config(3, 100, 0), [r(12, 0, 20), r(1, 2, 0)], 0, r(120, 0, 20));
+    expect(c.rounds[1]).toEqual({ p1: 2, p2: 0 });
+    expect(c.effects).toEqual(['J0 sai do jogo.']);
+  });
+
+  it('se a partida acaba antes, corta as rodadas que sobram', () => {
+    const c = correctRound(config(2, 100, 0), [r(1, 0), r(1, 0), r(1, 0)], 0, r(100, 0));
+    expect(c.rounds).toHaveLength(1);
+    expect(c.effects).toEqual([
+      'J0 sai do jogo.',
+      'J1 vence a partida.',
+      'A partida acaba na rodada 1. As 2 rodadas seguintes serão apagadas.',
+    ]);
+  });
+
+  it('desfaz uma vitória e a partida continua', () => {
+    const c = correctRound(config(2, 100, 0), [r(1, 0), r(100, 0)], 1, r(10, 0));
+    expect(c.effects).toEqual(['J0 volta ao jogo.', 'A partida continua.']);
   });
 });
 

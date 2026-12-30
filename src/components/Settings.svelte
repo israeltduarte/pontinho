@@ -99,7 +99,7 @@
     </div>
 
     <p class={['note', { problem }]} role="status">
-      {problem ?? (restarts ? 'Essa mudança apaga a partida atual e começa outra.' : '')}
+      {problem ?? (restarts ? 'Essa mudança encerra a partida atual e começa outra.' : '')}
     </p>
     <div class="actions">
       <button type="button" class="btn btn-quiet" onclick={onclose}>Cancelar</button>

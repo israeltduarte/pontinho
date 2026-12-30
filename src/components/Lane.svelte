@@ -4,17 +4,24 @@
   import { escape, maxSafe, type Player } from '../lib/game';
   import { match } from '../lib/match.svelte';
 
-  let { player }: { player: Player } = $props();
+  let { player: current }: { player: Player } = $props();
 
   let input: HTMLInputElement;
 
   const max = $derived(maxSafe(match.config));
-  const bursting = $derived(match.reveal?.burst.includes(player.id) ?? false);
-  const total = $derived(match.reveal?.rawTotals[player.id] ?? player.total);
-  const typed = $derived(Number(match.draft[player.id] || 0));
+  const waiting = $derived(match.waiting(current.id));
+  const player = $derived(waiting?.player ?? current);
+  const bursting = $derived(match.isBursting(player.id));
+  const out = $derived(player.out && !bursting);
+  const result = $derived(match.game.result);
+  const winner = $derived(match.finished && result.kind === 'won' && result.winner.id === player.id);
+  const total = $derived(waiting ? player.total : (match.reveal?.rawTotals[player.id] ?? player.total));
+  const typed = $derived(waiting?.points ?? Number(match.draft[player.id] || 0));
   const next = $derived(total + typed);
   const active = $derived(match.activeId === player.id);
-  const locked = $derived(player.out || match.over);
+  const locked = $derived(current.out || match.over);
+  /** Força do tremor: quase nada em 100, bem forte a partir de 150. */
+  const force = $derived(Math.min(0.3 + ((total - max) / max) * 2.2, 1.6));
   const share = (points: number) => Math.min(points / max, 1);
 
   const counter = Tween.of(() => total, {
@@ -24,6 +31,7 @@
 
   const status = $derived.by(() => {
     if (bursting) return `Estourou com ${total}`;
+    if (winner) return 'Venceu a partida';
     if (player.out) return 'Fora do jogo';
     if (typed && next > max) return `Vai estourar com ${next}`;
     if (typed) return `Vai para ${next}`;
@@ -37,11 +45,14 @@
   });
 </script>
 
-<li class={['lane', { last: player.lastLife, out: player.out && !bursting, bursting, active }]}>
+<li
+  class={['lane', { last: player.lastLife, out, bursting, active, winner }]}
+  style:--force={bursting ? force : null}
+>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (atalho de toque; o campo ao lado é o controle) -->
   <div class="track" onclick={() => !locked && match.activate(player.id)}>
     <div class={['fill preview', { danger: next > max }]} style:transform="scaleX({share(next)})"></div>
-    <div class="fill" style:transform="scaleX({player.out ? 1 : share(total)})"></div>
+    <div class="fill" style:transform="scaleX({winner ? 1 : share(total)})"></div>
 
     <div class="who">
       <span class="name">{player.name}</span>
@@ -101,9 +112,18 @@
   .last {
     --tone: var(--last);
   }
-  .out,
   .bursting {
     --tone: var(--bust);
+  }
+  .winner {
+    flex: 1.6 1 104px;
+    max-height: 150px;
+  }
+  .winner .name {
+    font-size: 34px;
+  }
+  .winner .total {
+    font-size: 64px;
   }
   .out {
     transform: rotate(-0.8deg) scale(0.985);
@@ -122,6 +142,22 @@
     background: var(--card);
     overflow: hidden;
   }
+  /* Quem saiu vira a carta de costas: vermelho liso com a borda branca do baralho. */
+  .out .track {
+    border: 3px solid var(--card);
+    color: var(--card);
+    background: var(--card-back);
+    animation: flip 420ms var(--glide);
+  }
+  .out .fill {
+    display: none;
+  }
+  .out .name,
+  .out .total {
+    font-size: 24px;
+    letter-spacing: 0;
+  }
+
   .fill {
     position: absolute;
     inset: 0;
@@ -218,21 +254,26 @@
   }
 
   .bursting .track {
-    animation: burst 520ms 260ms linear;
+    animation: burst calc(380ms + 260ms * var(--force)) 220ms linear;
   }
 
   @keyframes burst {
     15% {
-      transform: translateX(7px) rotate(0.6deg);
+      transform: translateX(calc(9px * var(--force))) rotate(calc(1.1deg * var(--force)));
     }
     35% {
-      transform: translateX(-6px) rotate(-0.5deg);
+      transform: translateX(calc(-8px * var(--force))) rotate(calc(-0.9deg * var(--force)));
     }
     55% {
-      transform: translateX(4px);
+      transform: translateX(calc(5px * var(--force)));
     }
     75% {
-      transform: translateX(-2px);
+      transform: translateX(calc(-3px * var(--force)));
+    }
+  }
+  @keyframes flip {
+    from {
+      transform: perspective(700px) rotateX(90deg);
     }
   }
   @keyframes lose {
@@ -267,6 +308,19 @@
     }
     .total {
       font-size: 68px;
+    }
+    .winner {
+      max-height: 180px;
+    }
+    .winner .name {
+      font-size: 48px;
+    }
+    .winner .total {
+      font-size: 92px;
+    }
+    .out .name,
+    .out .total {
+      font-size: 32px;
     }
   }
 </style>

@@ -14,7 +14,7 @@
 
 <dialog {@attach open} {onclose} aria-labelledby="restart-title">
   <h2 id="restart-title">Começar outro jogo?</h2>
-  <p>Os pontos desta partida serão apagados. Jogadores e ajustes ficam.</p>
+  <p>O placar volta a zero. Jogadores e ajustes ficam.</p>
   <div>
     <button class="btn btn-quiet" onclick={onclose}>Cancelar</button>
     <button class="btn btn-main" onclick={restart}>Novo jogo</button>

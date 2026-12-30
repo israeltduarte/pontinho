@@ -107,3 +107,45 @@ export function readRound(players: Player[], draft: Record<string, string>): Rou
   if (blank.length > 0 && !canInfer) return null;
   return Object.fromEntries(alive.map((p) => [p.id, Number(draft[p.id] || 0)]));
 }
+
+export interface Correction {
+  rounds: Round[];
+  game: Game;
+  /** O que muda além dos totais, em frases para mostrar antes de salvar. */
+  effects: string[];
+}
+
+/**
+ * Troca os pontos de uma rodada e refaz a partida a partir dela.
+ * Quem volta ao jogo entra com 0 nas rodadas em que não estava; se a partida acaba antes, as rodadas que sobram saem.
+ */
+export function correctRound(config: Config, rounds: Round[], index: number, fixed: Round): Correction {
+  const before = play(config, rounds);
+  const replaced = rounds.map((round, i) => (i === index ? fixed : round));
+  const game = play(config, replaced);
+  const next = game.outcomes.map(({ rawTotals }, i) =>
+    Object.fromEntries(Object.keys(rawTotals).map((id) => [id, replaced[i]![id] ?? 0])),
+  );
+
+  const effects: string[] = [];
+  for (const now of game.players) {
+    const wasOut = before.players.find((p) => p.id === now.id)!.out;
+    if (wasOut === now.out) continue;
+    if (now.out) {
+      effects.push(`${now.name} sai do jogo.`);
+      continue;
+    }
+    const filled = next.some((round, i) => now.id in round && !(now.id in replaced[i]!));
+    effects.push(`${now.name} volta ao jogo${filled ? ', com 0 nas rodadas em que não estava' : ''}.`);
+  }
+  const winner = (g: Game) => (g.result.kind === 'won' ? g.result.winner : null);
+  const [old, current] = [winner(before), winner(game)];
+  if (current && current.id !== old?.id) effects.push(`${current.name} vence a partida.`);
+  else if (game.result.kind === 'draw' && before.result.kind !== 'draw') effects.push('A partida termina empatada.');
+  else if (game.result.kind === 'playing' && before.result.kind !== 'playing') effects.push('A partida continua.');
+  const dropped = rounds.length - next.length;
+  if (dropped) {
+    effects.push(`A partida acaba na rodada ${next.length}. ${dropped === 1 ? 'A rodada seguinte será apagada' : `As ${dropped} rodadas seguintes serão apagadas`}.`);
+  }
+  return { rounds: next, game, effects };
+}

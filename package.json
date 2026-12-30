@@ -12,7 +12,8 @@
     "dev": "vite",
     "build": "svelte-check && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "publicar": "npm test && npm run build && npx wrangler@4 pages deploy dist --project-name izzr-pontinho --branch main"
   },
   "devDependencies": {
     "@fontsource-variable/figtree": "^6.0.0",
