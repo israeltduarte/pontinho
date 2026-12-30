@@ -3,6 +3,8 @@
 export interface Seat {
   id: string;
   name: string;
+  /** Quantas rodadas já tinham fechado quando entrou. Vazio para quem está desde o começo. */
+  joinedAt?: number;
 }
 
 export interface Config {
@@ -46,23 +48,32 @@ export const maxSafe = (config: Config) => config.limit - 1;
 export const escape = (player: Player, config: Config) => maxSafe(config) - player.total;
 
 export function play(config: Config, rounds: Round[]): Game {
-  const game: Game = {
-    players: config.seats.map((seat) => ({
-      ...seat,
-      total: 0,
-      lives: config.bursts,
-      out: false,
-      lastLife: false,
-    })),
-    outcomes: [],
-    result: { kind: 'playing' },
+  const game: Game = { players: [], outcomes: [], result: { kind: 'playing' } };
+  let waiting = config.seats;
+  /** Quem entra no meio começa com o maior total da mesa. */
+  const seat = (ready: (joinedAt: number) => boolean) => {
+    const total = highestTotal(game.players);
+    const out = game.result.kind !== 'playing';
+    const joining = waiting.filter((s) => ready(s.joinedAt ?? 0));
+    waiting = waiting.filter((s) => !joining.includes(s));
+    game.players.push(...joining.map((s) => ({ ...s, total, lives: config.bursts, out, lastLife: false })));
   };
-  for (const round of rounds) {
+
+  for (const [i, round] of rounds.entries()) {
     if (game.result.kind !== 'playing') break;
+    seat((joinedAt) => joinedAt <= i);
     applyRound(game, round, maxSafe(config));
   }
+  seat(() => true);
+
+  const order = config.seats.map((s) => s.id);
+  game.players.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return game;
 }
+
+/** Maior total entre quem ainda joga. */
+export const highestTotal = (players: Player[]) =>
+  Math.max(0, ...players.filter((p) => !p.out).map((p) => p.total));
 
 function applyRound(game: Game, round: Round, max: number): void {
   const inRound = game.players.filter((p) => !p.out);

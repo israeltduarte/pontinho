@@ -130,6 +130,7 @@ class Match {
     if (!last) return;
     this.#setReveal(null);
     this.rounds = this.rounds.slice(0, -1);
+    this.#clampJoins();
     this.draft = Object.fromEntries(Object.entries(last).map(([id, n]) => [id, String(n)]));
     this.#focusFirst();
   }
@@ -137,6 +138,7 @@ class Match {
   correct(index: number, fixed: Round) {
     this.#setReveal(null);
     this.rounds = correctRound(this.config, this.rounds, index, fixed).rounds;
+    this.#clampJoins();
     const alive = new Set(this.over ? [] : this.alive.map((p) => p.id));
     this.draft = Object.fromEntries(Object.entries(this.draft).filter(([id]) => alive.has(id)));
     this.#focusFirst();
@@ -146,21 +148,26 @@ class Match {
     archive(played, this.rounds);
     this.#setReveal(null);
     this.rounds = [];
+    this.#clampJoins();
     this.draft = {};
     this.#focusFirst();
   }
 
-  /** Trocar só nomes ou a ordem não mexe na partida. O resto exige recomeçar. */
+  /** Trocar nomes ou acrescentar alguém não mexe na partida. O resto exige recomeçar. */
   needsRestart(next: Config): boolean {
-    const ids = (c: Config) => c.seats.map((s) => s.id).sort().join();
-    const { limit, bursts } = this.config;
-    return next.limit !== limit || next.bursts !== bursts || ids(next) !== ids(this.config);
+    const { limit, bursts, seats } = this.config;
+    const removed = seats.some((s) => !next.seats.some((n) => n.id === s.id));
+    const added = next.seats.length > seats.length;
+    return next.limit !== limit || next.bursts !== bursts || removed || (added && this.over);
   }
 
   configure(next: Config) {
     const restart = this.needsRestart(next);
     const played = this.config;
-    this.config = next;
+    const known = new Set(played.seats.map((s) => s.id));
+    const joinedAt = this.rounds.length;
+    this.config = { ...next, seats: next.seats.map((s) => (known.has(s.id) || !joinedAt ? s : { ...s, joinedAt })) };
+    this.#setReveal(null);
     if (restart) this.restart(played);
   }
 
@@ -171,6 +178,16 @@ class Match {
     } catch {
       // Navegação privada ou sem espaço: a partida segue só na memória.
     }
+  }
+
+  /** Se as rodadas diminuem, quem entrou depois passa a entrar na rodada atual. */
+  #clampJoins() {
+    const n = this.rounds.length;
+    if (!this.config.seats.some((s) => (s.joinedAt ?? 0) > n)) return;
+    this.config = {
+      ...this.config,
+      seats: this.config.seats.map((s) => ((s.joinedAt ?? 0) > n ? { ...s, joinedAt: n } : s)),
+    };
   }
 
   #focusFirst() {

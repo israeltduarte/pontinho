@@ -15,6 +15,7 @@ npm run publicar  # testa, compila e publica na Cloudflare
 - Quem chega ao limite (100 por padrão) estoura.
 - Quem estoura perde uma vida e volta com o maior total válido da mesa.
 - Sem vidas sobrando, o próximo estouro elimina.
+- Quem entra no meio começa com o maior total da mesa e todas as vidas.
 - Se só um jogador fica abaixo do limite, ele vence na hora, mesmo que os outros tenham vidas.
 - Se todos pontuaram e só um campo está vazio, esse jogador bateu e recebe 0.
 

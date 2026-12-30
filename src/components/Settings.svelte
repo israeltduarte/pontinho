@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { highestTotal } from '../lib/game';
   import { match, newId } from '../lib/match.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -10,7 +11,7 @@
   let newName = $state('');
 
   const cleaned = $derived({
-    seats: [...seats.map((s) => ({ id: s.id, name: s.name.trim() }))],
+    seats: seats.map((s) => ({ ...s, name: s.name.trim() })),
     limit: limit ?? 0,
     bursts,
   });
@@ -21,6 +22,16 @@
     return null;
   });
   const restarts = $derived(match.rounds.length > 0 && match.needsRestart(cleaned));
+
+  /** Aviso de quem entra no meio, inclusive o nome ainda não adicionado. */
+  const joining = $derived.by(() => {
+    if (!match.rounds.length || match.over || restarts) return '';
+    const names = seats.filter((s) => !match.config.seats.some((c) => c.id === s.id)).map((s) => s.name.trim());
+    if (newName.trim()) names.push(newName.trim());
+    if (!names.length) return '';
+    const who = new Intl.ListFormat('pt-BR').format(names);
+    return `${who} ${names.length > 1 ? 'entram' : 'entra'} com ${highestTotal(match.game.players)}, o maior total da mesa.`;
+  });
 
   function add() {
     const name = newName.trim();
@@ -99,7 +110,7 @@
     </div>
 
     <p class={['note', { problem }]} role="status">
-      {problem ?? (restarts ? 'Essa mudança encerra a partida atual e começa outra.' : '')}
+      {problem ?? (restarts ? 'Essa mudança encerra a partida atual e começa outra.' : joining)}
     </p>
     <div class="actions">
       <button type="button" class="btn btn-quiet" onclick={onclose}>Cancelar</button>

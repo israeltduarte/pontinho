@@ -55,6 +55,37 @@ describe('leitura da rodada', () => {
   });
 });
 
+describe('entrada no meio da partida', () => {
+  const late = (joinedAt: number): Config => {
+    const c = config(3);
+    return { ...c, seats: [...c.seats, { id: 'novo', name: 'Thomas', joinedAt }] };
+  };
+  const rounds = [r(48, 91, 27), r(10, 0, 5)];
+
+  it('começa com o maior total da mesa e todas as vidas', () => {
+    const g = play(late(2), rounds);
+    expect(g.players.at(-1)).toMatchObject({ name: 'Thomas', total: 91, lives: 1, out: false });
+    expect(g.players.slice(0, 3)).toEqual(play(config(3), rounds).players);
+  });
+
+  it('não usa o total de quem já saiu', () => {
+    const g = play({ ...late(1), bursts: 0 }, [r(120, 40, 10)]);
+    expect(g.players.at(-1)!.total).toBe(40);
+  });
+
+  it('soma as rodadas seguintes e segue as mesmas regras', () => {
+    const g = play(late(2), [...rounds, { ...r(1, 0, 2), novo: 20 }]);
+    expect(g.outcomes[2]!.burst).toEqual(['novo']);
+    expect(g.players.at(-1)).toMatchObject({ total: 91, lives: 0, lastLife: true });
+  });
+
+  it('recalcula a entrada quando uma rodada anterior é corrigida', () => {
+    const c = correctRound(late(2), rounds, 0, r(48, 61, 27));
+    expect(c.game.players.at(-1)!.total).toBe(61);
+    expect(c.rounds[0]).not.toHaveProperty('novo');
+  });
+});
+
 describe('correção de rodada', () => {
   it('muda só os totais quando ninguém sai nem volta', () => {
     const c = correctRound(config(3), [r(10, 0, 20), r(5, 5, 0)], 0, r(30, 0, 20));
