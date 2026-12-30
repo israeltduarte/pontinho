@@ -1,0 +1,123 @@
+:root {
+  --table: #0b5a54;
+  --table-deep: #07443f;
+  --table-line: #2b7a73;
+  --card: #fff;
+  --ink: #0d2b28;
+  --ink-soft: #35524f;
+  --calm: #7fd8ca;
+  --last: #ffc53d;
+  --bust: #f4695c;
+  --on-table: #fff;
+  --on-table-soft: #c3e2de;
+
+  --display: 'Rokkitt Variable', Rockwell, serif;
+  --ui: 'Figtree Variable', system-ui, sans-serif;
+  --glide: cubic-bezier(0.22, 1, 0.36, 1);
+
+  color-scheme: light;
+  font-family: var(--ui);
+  color: var(--ink);
+  background: var(--table);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+ul,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--last);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Botões sólidos, usados nos diálogos e no fim da partida. */
+.btn {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-weight: 650;
+  transition: transform 120ms var(--glide);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn-main {
+  background: var(--table);
+  color: var(--on-table);
+}
+.btn-quiet {
+  background: #e3eeec;
+}
+
+dialog {
+  width: min(440px, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 24px;
+  border: 0;
+  border-radius: 18px;
+  color: var(--ink);
+  background: var(--card);
+  overscroll-behavior: contain;
+}
+dialog[open] {
+  animation: deal 320ms var(--glide);
+}
+dialog::backdrop {
+  background: rgb(3 32 29 / 0.7);
+}
+dialog h2 {
+  font: 700 30px/1 var(--display);
+}
+
+@keyframes deal {
+  from {
+    transform: translateY(40px) rotate(2deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}

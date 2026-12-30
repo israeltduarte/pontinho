@@ -1,27 +1,26 @@
-# PontinhoApp
+# Pontinho
 
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 16.1.0.
+Placar de Pontinho para usar na mesa. Feito com Svelte 5, TypeScript e Vite.
 
-## Development server
+```bash
+npm install
+npm start      # desenvolvimento
+npm test       # regras do jogo
+npm run build  # gera dist/pontinho-app
+```
 
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
+## Regras
 
-## Code scaffolding
+- Quem chega ao limite (100 por padrão) estoura.
+- Quem estoura perde uma vida e volta com o maior total válido da mesa.
+- Sem vidas sobrando, o próximo estouro elimina.
+- Se só um jogador fica abaixo do limite, ele vence na hora, mesmo que os outros tenham vidas.
+- Se todos pontuaram e só um campo está vazio, esse jogador bateu e recebe 0.
 
-Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
+## Código
 
-## Build
+- `src/lib/game.ts`: regras, em funções puras. A partida é recalculada a partir das rodadas.
+- `src/lib/match.svelte.ts`: estado da tela, salvo no `localStorage`.
+- `src/components/`: interface.
 
-Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory.
-
-## Running unit tests
-
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
-
-## Running end-to-end tests
-
-Run `ng e2e` to execute the end-to-end tests via a platform of your choice. To use this command, you need to first add a package that implements end-to-end testing capabilities.
-
-## Further help
-
-To get more help on the Angular CLI use `ng help` or go check out the [Angular CLI Overview and Command Reference](https://angular.io/cli) page.
+Os testes comparam as regras com a lógica da versão antiga (Angular) em partidas aleatórias.

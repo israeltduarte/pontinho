@@ -1,8 +1,7 @@
-import { platformBrowserDynamic } from '@angular/platform-browser-dynamic';
+import '@fontsource-variable/rokkitt';
+import '@fontsource-variable/figtree';
+import './app.css';
+import { mount } from 'svelte';
+import App from './App.svelte';
 
-import { AppModule } from './app/app.module';
-//test
-
-platformBrowserDynamic()
-  .bootstrapModule(AppModule)
-  .catch((err) => console.error(err));
+mount(App, { target: document.getElementById('app')! });
