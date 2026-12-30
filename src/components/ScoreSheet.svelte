@@ -85,13 +85,19 @@
     font-weight: 500;
     color: var(--on-table-soft);
   }
+  thead th {
+    vertical-align: bottom;
+  }
   .col {
-    display: block;
-    max-width: 76px;
+    display: -webkit-box;
+    max-width: 84px;
     margin: 0 auto;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
+    line-height: 1.15;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   td {
     min-width: 48px;

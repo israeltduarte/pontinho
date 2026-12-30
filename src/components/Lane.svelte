@@ -60,7 +60,7 @@
 </script>
 
 <li
-  class={['lane', { last: player.lastLife, out, bursting, active, winner, slam }]}
+  class={['lane', { last: player.lastLife, out, bursting, active, winner, slam, done: match.finished }]}
   style:--force={bursting ? force : null}
 >
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (atalho de toque; o campo ao lado é o controle) -->
@@ -126,7 +126,6 @@
     min-height: 72px;
     flex: 1 1 72px;
     max-height: 112px;
-    transition: transform 500ms var(--glide);
   }
   .last {
     --tone: var(--last);
@@ -144,8 +143,12 @@
   .winner .total {
     font-size: 64px;
   }
-  .out {
-    transform: rotate(-0.8deg) scale(0.985);
+  /* Quem saiu não marca pontos; no fim, ninguém marca, e a carta ocupa a linha toda. */
+  .out .slot {
+    visibility: hidden;
+  }
+  .done .slot {
+    display: none;
   }
 
   .track {
@@ -163,7 +166,7 @@
   }
   /* Quem saiu vira a carta de costas: vermelho liso com a borda branca do baralho. */
   .out .track {
-    border: 3px solid var(--card);
+    box-shadow: inset 0 0 0 3px var(--card);
     color: var(--card);
     background: var(--card-back);
   }
@@ -303,7 +306,6 @@
   .slam {
     position: relative;
     z-index: 2;
-    transition: none;
   }
   .slam .track {
     animation: slam 1000ms both;
@@ -376,6 +378,12 @@
       transform: scale(1.07, 1.45);
     }
   }
+  .lane.done {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .done.slam::after {
+    right: 0;
+  }
   @keyframes lose {
     30% {
       transform: scale(1.9);
@@ -406,7 +414,7 @@
     .deck {
       font-size: 22px;
     }
-    .slam::after {
+    .slam:not(.done)::after {
       right: 130px;
     }
     .lives svg {

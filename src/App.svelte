@@ -292,11 +292,29 @@
     }
     header {
       grid-column: 1 / -1;
-      gap: 10px;
+      gap: 0 4px;
+      /* O texto do último botão termina na mesma linha do painel abaixo. */
+      margin-right: -14px;
       padding: 0 0 16px;
     }
     h1 {
       font-size: 40px;
+    }
+    /* Cabe tudo em uma linha: sobra altura para as cartas. */
+    h1 {
+      flex: none;
+    }
+    .second {
+      flex: 1;
+      order: -1;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+    .dealer {
+      margin-left: 24px;
+    }
+    span.live {
+      padding-right: 14px;
     }
     header button {
       padding: 0 14px;
@@ -318,8 +336,10 @@
       grid-column: 2;
       grid-row: 3;
       min-height: 0;
-      padding-top: 28px;
+      padding: 28px 0;
       overflow: auto;
+      /* Mostra que há mais rodadas abaixo, em vez de cortar uma linha ao meio. */
+      mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
     }
     .dock {
       grid-column: 2;
