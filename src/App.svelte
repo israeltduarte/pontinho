@@ -1,32 +1,58 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import ConfirmRestart from './components/ConfirmRestart.svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Component } from 'svelte';
   import CorrectRound from './components/CorrectRound.svelte';
   import DealerIcon from './components/DealerIcon.svelte';
   import Finish from './components/Finish.svelte';
+  import History from './components/History.svelte';
   import Keypad from './components/Keypad.svelte';
   import Lane from './components/Lane.svelte';
   import ScoreSheet from './components/ScoreSheet.svelte';
   import Settings from './components/Settings.svelte';
+  import { unlockAudio } from './lib/audio';
+  import { keepAwake } from './lib/awake';
+  import { publisher, viewer } from './lib/live.svelte';
   import { match } from './lib/match.svelte';
 
-  let dialog = $state<'settings' | 'restart' | null>(null);
+  let dialog = $state<'settings' | 'restart' | 'history' | 'live' | null>(null);
   let correcting = $state<number | null>(null);
   const close = () => (dialog = null);
   const started = $derived(match.rounds.length > 0);
 
+  const watching = !!viewer.id;
+  /** Quem assiste não vê nada até a mesa chegar, para não confundir com o próprio placar. */
+  const ready = $derived(!watching || match.watching);
+
   $effect(() => match.save());
+  if (watching) onMount(() => viewer.watch());
+  else {
+    $effect(() => {
+      if (publisher.room) publisher.publish(match.table());
+    });
+  }
+
+  $effect(() => {
+    if (!ready || match.finished || (!started && !watching)) return;
+    // Cada ponto digitado ou rodada fechada renova o prazo.
+    void JSON.stringify(match.draft);
+    void match.rounds;
+    return keepAwake();
+  });
+
+  // Pesado só na hora de usar: traz o gerador de código QR.
+  const live = () => import('./components/Live.svelte');
 
   const dealer = $derived(match.game.players.find((p) => p.id === match.dealerId));
 
   // Quando a carta de um eliminado bate, a mesa sente.
-  let lanes: HTMLUListElement;
+  let lanes = $state<HTMLUListElement>();
   $effect(() => {
     if (!match.fallen.length || prefersReducedMotion.current) return;
     const timer = setTimeout(() => {
       navigator.vibrate?.(70);
-      lanes.animate(
+      lanes?.animate(
         [0, 7, -4, 2, 0].map((y) => ({ transform: `translateY(${y}px)` })),
         { duration: 380, easing: 'ease-out' },
       );
@@ -48,18 +74,48 @@
   });
 </script>
 
+<!-- Quem assiste não fecha rodadas; o primeiro toque libera o som. -->
+<svelte:window onpointerdown={watching ? unlockAudio : null} />
+
+{#if !ready}
+  <div class="notice" role="status">
+    {#if viewer.status === 'ended'}
+      <h1>Esta mesa não está mais ao vivo</h1>
+      <a href="/">Abrir meu placar</a>
+    {:else if viewer.status === 'offline'}
+      <h1>Sem conexão</h1>
+      <p>Tentando de novo…</p>
+    {:else}
+      <h1>Buscando a mesa…</h1>
+    {/if}
+  </div>
+{:else}
 <div class="app">
   <header>
     <h1>{match.finished ? 'Fim de jogo' : `Rodada ${match.rounds.length + (match.over ? 0 : 1)}`}</h1>
-    <!-- No fim da partida, o painel do vencedor traz essas duas ações. -->
-    {#if !match.finished}
-      <button disabled={!started} onclick={() => match.undo()}>Desfazer</button>
-      <button disabled={!started} onclick={() => (dialog = 'restart')}>Novo jogo</button>
+    {#if watching}
+      <a href="/">Meu placar</a>
+    {:else}
+      <!-- No fim da partida, o painel do vencedor traz essas duas ações. -->
+      {#if !match.finished}
+        <button disabled={!started} onclick={() => match.undo()}>Desfazer</button>
+        <button disabled={!started} onclick={() => (dialog = 'restart')}>Novo jogo</button>
+      {/if}
+      <button onclick={() => (dialog = 'settings')}>Ajustes</button>
     {/if}
-    <button onclick={() => (dialog = 'settings')}>Ajustes</button>
-    {#if dealer && !match.over}
-      <p class="dealer"><DealerIcon /><span>{dealer.name} dá as cartas</span></p>
-    {/if}
+    <div class={['second', { inline: match.finished }]}>
+      <p class="dealer">
+        {#if dealer && !match.over}<DealerIcon /><span>{dealer.name} dá as cartas</span>{/if}
+      </p>
+      {#if watching}
+        <span class={['live on', viewer.status]} role="status">
+          {viewer.status === 'live' ? 'Ao vivo' : viewer.status === 'ended' ? 'Encerrado' : 'Sem conexão'}
+        </span>
+      {:else}
+        <button onclick={() => (dialog = 'history')}>Histórico</button>
+        <button class={['live', publisher.status, { on: publisher.room }]} onclick={() => (dialog = 'live')}>Ao vivo</button>
+      {/if}
+    </div>
   </header>
 
   <main>
@@ -68,18 +124,23 @@
         <Lane {player} />
       {/each}
     </ul>
-    <div class="history"><ScoreSheet oncorrect={(index) => (correcting = index)} /></div>
+    <div class="history"><ScoreSheet oncorrect={watching ? undefined : (index) => (correcting = index)} /></div>
   </main>
 
-  <div class="dock">
-    {#if match.finished}<Finish />{:else}<Keypad />{/if}
-  </div>
+  {#if match.finished || !watching}
+    <div class="dock">
+      {#if match.finished}<Finish />{:else}<Keypad />{/if}
+    </div>
+  {/if}
 </div>
+{/if}
 
 {#if match.celebrating && !match.reveal && Finale}<Finale ondone={() => (match.celebrating = false)} />{/if}
 {#if dialog === 'settings'}<Settings onclose={close} />{/if}
 {#if correcting !== null}<CorrectRound index={correcting} onclose={() => (correcting = null)} />{/if}
 {#if dialog === 'restart'}<ConfirmRestart onclose={close} />{/if}
+{#if dialog === 'history'}<History onclose={close} />{/if}
+{#if dialog === 'live'}{#await live() then { default: Live }}<Live onclose={close} />{/await}{/if}
 
 <style>
   .app {
@@ -98,17 +159,74 @@
   }
   h1 {
     flex: 1;
+    order: -2;
     font: 700 26px/1 var(--display);
     font-variant-numeric: lining-nums;
     white-space: nowrap;
   }
-  .dealer {
+  .second {
     display: flex;
     flex-basis: 100%;
     align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+  .inline {
+    flex-basis: auto;
+    order: -1;
+  }
+  .inline .dealer {
+    display: none;
+  }
+  .live {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  span.live {
+    padding-right: 8px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .on::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--calm);
+  }
+  .on.offline::before,
+  .on.ended::before {
+    background: var(--last);
+  }
+  .notice {
+    display: grid;
+    place-content: center;
+    gap: 14px;
+    height: 100dvh;
+    padding: 24px;
+    text-align: center;
+    color: var(--on-table);
+  }
+  .notice h1 {
+    white-space: normal;
+  }
+  header a {
+    align-content: center;
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  a {
+    color: inherit;
+  }
+  .dealer {
+    display: flex;
+    flex: 1;
+    align-items: center;
     gap: 8px;
     min-width: 0;
-    padding-bottom: 4px;
     font-size: 16px;
     font-weight: 600;
   }

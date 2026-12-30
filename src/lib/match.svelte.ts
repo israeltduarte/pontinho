@@ -1,10 +1,9 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import { unlockAudio } from './audio';
+import { archive } from './history';
 import { correctRound, dealerAt, play, readRound, type Config, type Outcome, type Round, type Seat } from './game';
 
 const STORAGE_KEY = 'pontinho:v1';
-/** Partidas encerradas por "Novo jogo", da mais antiga para a mais nova. */
-const HISTORY_KEY = 'pontinho:historico';
 /** Fila de estouros, em ms. Com muitos na mesma rodada, tudo encolhe para caber em QUEUE_MS. */
 const BURST_STEP = 850;
 const BURST_HOLD = 1500;
@@ -15,10 +14,13 @@ const FALL_HOLD = 1300;
 const QUEUE_MS = 7500;
 const MAX_DIGITS = 4;
 
-interface Saved {
+/** A mesa inteira: é o que fica salvo no aparelho e o que vai para quem assiste. */
+export interface Table {
   config: Config;
   rounds: Round[];
   draft: Record<string, string>;
+  /** Quando a partida terminou. */
+  endedAt?: string;
 }
 
 const seat = (name: string): Seat => ({ id: newId(), name });
@@ -26,15 +28,15 @@ const seat = (name: string): Seat => ({ id: newId(), name });
 /** randomUUID só existe em HTTPS; o app também é aberto pelo IP da rede local. */
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-const defaults = (): Saved => ({
+const defaults = (): Table => ({
   config: { seats: ['Israel', 'Gabrielle', 'Clarissa', 'Bernardo'].map(seat), limit: 100, bursts: 1 },
   rounds: [],
   draft: {},
 });
 
-function load(): Saved {
+function load(): Table {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as Saved;
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as Table;
     if (saved.config.seats.length >= 2 && Array.isArray(saved.rounds) && saved.draft) return saved;
   } catch {
     // Nada salvo, ou salvo em formato inválido: começa do zero.
@@ -42,22 +44,14 @@ function load(): Saved {
   return defaults();
 }
 
-function archive(config: Config, rounds: Round[]) {
-  if (!rounds.length) return;
-  try {
-    const history = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as unknown[];
-    history.push({ savedAt: new Date().toISOString(), config, rounds });
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
-  } catch {
-    // Sem espaço ou navegação privada: segue sem arquivar.
-  }
-}
-
 class Match {
   #initial = load();
   config = $state.raw(this.#initial.config);
   rounds = $state.raw(this.#initial.rounds);
   draft = $state(this.#initial.draft);
+  endedAt = $state(this.#initial.endedAt);
+  /** Só assiste à mesa de outro aparelho: não edita nem salva. */
+  watching = $state(false);
   activeId = $state<string | null>(null);
   /** O próximo dígito substitui o valor do campo, em vez de completar. */
   #replace = false;
@@ -131,7 +125,13 @@ class Match {
     unlockAudio();
     this.rounds = [...this.rounds, round];
     this.draft = {};
+    this.#stampEnd();
     this.#focusFirst();
+    this.#celebrateRound();
+  }
+
+  /** Anima a rodada que acabou de entrar. */
+  #celebrateRound() {
     const outcome = this.game.outcomes.at(-1)!;
     this.#setReveal(outcome.burst.length ? outcome : null);
     this.celebrating = this.game.result.kind === 'won' && !prefersReducedMotion.current;
@@ -145,6 +145,7 @@ class Match {
     this.rounds = this.rounds.slice(0, -1);
     this.#clampJoins();
     this.draft = Object.fromEntries(Object.entries(last).map(([id, n]) => [id, String(n)]));
+    this.#stampEnd();
     this.#focusFirst();
   }
 
@@ -152,17 +153,19 @@ class Match {
     this.#setReveal(null);
     this.rounds = correctRound(this.config, this.rounds, index, fixed).rounds;
     this.#clampJoins();
+    this.#stampEnd();
     const alive = new Set(this.over ? [] : this.alive.map((p) => p.id));
     this.draft = Object.fromEntries(Object.entries(this.draft).filter(([id]) => alive.has(id)));
     this.#focusFirst();
   }
 
   restart(played = this.config) {
-    archive(played, this.rounds);
+    archive({ savedAt: this.endedAt ?? new Date().toISOString(), config: played, rounds: this.rounds });
     this.#setReveal(null);
     // A vez de dar as cartas continua de uma partida para a outra.
     this.config = { ...this.config, dealer: { id: this.dealerId, round: 0 } };
     this.rounds = [];
+    this.endedAt = undefined;
     this.#clampJoins();
     this.draft = {};
     this.#focusFirst();
@@ -186,13 +189,43 @@ class Match {
     if (restart) this.restart(played);
   }
 
+  table = (): Table => ({
+    config: this.config,
+    rounds: this.rounds,
+    draft: $state.snapshot(this.draft),
+    ...(this.endedAt && { endedAt: this.endedAt }),
+  });
+
+  /** Mostra a mesa de outro aparelho. Uma rodada nova entra com as mesmas animações de lá. */
+  follow(next: Table) {
+    const game = play(next.config, next.rounds);
+    const first = !this.watching;
+    this.watching = true;
+    this.activeId = null;
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const unchanged = !first && same([next.config, next.rounds], [this.config, this.rounds]);
+    const oneMore = !first && same([next.config, next.rounds.slice(0, -1)], [this.config, this.rounds]);
+    this.draft = game.result.kind === 'playing' ? (next.draft ?? {}) : {};
+    this.endedAt = next.endedAt;
+    if (unchanged) return;
+    this.config = next.config;
+    this.rounds = next.rounds;
+    if (oneMore) this.#celebrateRound();
+    else this.#setReveal(null);
+  }
+
   save() {
-    const data: Saved = { config: this.config, rounds: this.rounds, draft: $state.snapshot(this.draft) };
+    if (this.watching) return;
+    const data = this.table();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
       // Navegação privada ou sem espaço: a partida segue só na memória.
     }
+  }
+
+  #stampEnd() {
+    this.endedAt = this.over ? (this.endedAt ?? new Date().toISOString()) : undefined;
   }
 
   /** Se as rodadas diminuem, quem entrou depois passa a entrar na rodada atual. */

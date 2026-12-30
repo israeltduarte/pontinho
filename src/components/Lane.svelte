@@ -33,7 +33,7 @@
   const active = $derived(match.activeId === player.id);
   const dealing = $derived(!match.over && !match.reveal && match.dealerId === player.id);
   const slam = $derived(match.fallen.includes(player.id));
-  const locked = $derived(current.out || match.over);
+  const locked = $derived(current.out || match.over || match.watching);
   /** Força do tremor: quase nada em 100, bem forte a partir de 150. */
   const force = $derived(Math.min(0.3 + ((total - max) / max) * 2.2, 1.6));
   const share = (points: number) => Math.min(points / max, 1);

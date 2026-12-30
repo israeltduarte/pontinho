@@ -10,6 +10,14 @@ npm run build  # gera dist
 npm run publicar  # testa, compila e publica na Cloudflare
 ```
 
+Para testar o placar ao vivo no computador:
+
+```bash
+npm run build
+npx wrangler@4 d1 migrations apply pontinho --local
+npx wrangler@4 pages dev
+```
+
 ## Regras
 
 - Quem chega ao limite (100 por padrão) estoura.
@@ -24,6 +32,9 @@ npm run publicar  # testa, compila e publica na Cloudflare
 
 - `src/lib/game.ts`: regras, em funções puras. A partida é recalculada a partir das rodadas.
 - `src/lib/match.svelte.ts`: estado da tela, salvo no `localStorage`.
+- `src/lib/history.ts` e `titles.ts`: ranking e títulos, também em funções puras.
+- `src/lib/live.svelte.ts` e `functions/api/mesa/`: placar ao vivo. Quem marca publica no banco D1; quem assiste consulta a cada 2,5 s.
+- `src/sw.js`: abre o app sem internet. A lista de arquivos entra no build.
 - `src/components/`: interface.
 
 Os testes comparam as regras com a lógica da versão antiga (Angular) em partidas aleatórias.

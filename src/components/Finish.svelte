@@ -1,7 +1,23 @@
 <script lang="ts">
   import { match } from '../lib/match.svelte';
+  import { resultImage, shareImage } from '../lib/result-image';
+  import { titles } from '../lib/titles';
 
   const result = $derived(match.game.result);
+  const awards = $derived(titles(match.config, match.rounds, match.game));
+
+  // A imagem fica pronta antes do toque: alguns navegadores só compartilham na mesma hora.
+  let image = $state.raw<File | null>(null);
+  $effect(() => {
+    let current = true;
+    const when = match.endedAt ? new Date(match.endedAt) : new Date();
+    image = null;
+    resultImage(match.game, awards, when).then(
+      (file) => current && (image = file),
+      () => {},
+    );
+    return () => (current = false);
+  });
 </script>
 
 <section class="finish" role="status">
@@ -12,9 +28,23 @@
     <h2>Empate</h2>
     <p>Todo mundo estourou na mesma rodada.</p>
   {/if}
+
+  {#if awards.length}
+    <ul>
+      {#each awards.slice(0, 3) as { id, name, title, detail } (id)}
+        <li><strong>{title}: {name}</strong><span>{detail}</span></li>
+      {/each}
+    </ul>
+  {/if}
+
   <div class="actions">
-    <button class="btn btn-main" onclick={() => match.restart()}>Novo jogo</button>
-    <button class="btn btn-quiet" onclick={() => match.undo()}>Corrigir última rodada</button>
+    {#if !match.watching}
+      <button class="btn btn-main wide" onclick={() => match.restart()}>Novo jogo</button>
+      <button class="btn btn-quiet" onclick={() => match.undo()}>Corrigir rodada</button>
+    {/if}
+    <button class={['btn btn-quiet', { wide: match.watching }]} disabled={!image} onclick={() => image && shareImage(image)}>
+      Enviar resultado
+    </button>
   </div>
 </section>
 
@@ -22,8 +52,10 @@
   .finish {
     position: relative;
     display: grid;
-    gap: 8px;
-    padding: 26px 20px 20px;
+    gap: 6px;
+    max-height: 62dvh;
+    padding: 20px 16px 16px;
+    overflow: hidden auto;
     border-radius: 16px;
     text-align: center;
     background: var(--card);
@@ -36,9 +68,35 @@
   p {
     color: var(--ink-soft);
   }
-  .actions {
+  ul {
     display: grid;
     gap: 8px;
+    margin-top: 8px;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    gap: 1px;
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  strong {
+    font: 700 20px/1.1 var(--display);
+  }
+  li span {
+    color: var(--ink-soft);
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
     margin-top: 12px;
+  }
+  .actions .btn {
+    padding: 0 8px;
+  }
+  .wide {
+    grid-column: 1 / -1;
   }
 </style>

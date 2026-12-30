@@ -2,7 +2,7 @@
   import { slide } from 'svelte/transition';
   import { match } from '../lib/match.svelte';
 
-  let { oncorrect }: { oncorrect: (index: number) => void } = $props();
+  let { oncorrect }: { oncorrect?: (index: number) => void } = $props();
 
   /** Na rodada em animação, só marca os estouros que já apareceram. */
   const burstsAt = (i: number) => {
@@ -32,12 +32,16 @@
         <tbody>
           {#each rows as { n, round, burst } (n)}
             <!-- A linha toda responde ao toque; o botão atende teclado e leitor de tela. -->
-            <tr onclick={() => oncorrect(n - 1)}>
+            <tr class={{ editable: oncorrect }} onclick={() => oncorrect?.(n - 1)}>
               <th scope="row">
-                <button aria-label="Corrigir rodada {n}">
+                {#if oncorrect}
+                  <button aria-label="Corrigir rodada {n}">
+                    {n}
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2.5 13.5.7-3 7.3-7.3 2.3 2.3-7.3 7.3z" /></svg>
+                  </button>
+                {:else}
                   {n}
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2.5 13.5.7-3 7.3-7.3 2.3 2.3-7.3 7.3z" /></svg>
-                </button>
+                {/if}
               </th>
               {#each match.game.players as p (p.id)}
                 <td>
@@ -65,6 +69,8 @@
     font: 650 22px/1 var(--display);
   }
   .scroll {
+    /* Prende os textos só para leitor de tela, que são absolutos. */
+    position: relative;
     overflow-x: auto;
   }
   table {
@@ -93,8 +99,10 @@
     padding: 0 4px;
     font: 600 21px/1.2 var(--display);
   }
-  tbody tr {
+  .editable {
     cursor: pointer;
+  }
+  tbody tr {
     border-top: 1px solid var(--table-line);
     animation: new-row 600ms var(--glide);
   }
@@ -115,7 +123,7 @@
     stroke-width: 1.4;
     stroke-linejoin: round;
   }
-  tbody tr:active {
+  .editable:active {
     background: var(--table-line);
   }
   .burst {
