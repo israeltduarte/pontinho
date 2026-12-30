@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { correctRound, escape, play, readRound, type Config, type Round } from './game';
+import { correctRound, dealerAt, escape, play, readRound, type Config, type Round } from './game';
 
 const config = (n: number, limit = 100, bursts = 1): Config => ({
   seats: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })),
@@ -52,6 +52,39 @@ describe('leitura da rodada', () => {
   });
   it('espera quando faltam dois', () => {
     expect(readRound(players, { p0: '10' })).toBeNull();
+  });
+});
+
+describe('quem dá as cartas', () => {
+  const at = (c: Config, rounds: Round[]) => dealerAt(c, play(c, rounds));
+
+  it('começa no primeiro e anda uma cadeira por rodada', () => {
+    const c = config(3);
+    const same = r(1, 2, 0);
+    expect([0, 1, 2, 3].map((n) => at(c, Array(n).fill(same)))).toEqual(['p0', 'p1', 'p2', 'p0']);
+  });
+
+  it('pula quem já saiu', () => {
+    expect(at(config(4, 100, 0), [r(1, 120, 0, 3)])).toBe('p2');
+  });
+
+  it('respeita quem foi marcado e segue dali', () => {
+    const c = { ...config(3), dealer: { id: 'p2', round: 1 } };
+    expect([1, 2].map((n) => at(c, Array(n).fill(r(1, 2, 0))))).toEqual(['p2', 'p0']);
+  });
+
+  it('volta uma cadeira ao desfazer para antes da marca', () => {
+    expect(at({ ...config(3), dealer: { id: 'p2', round: 1 } }, [])).toBe('p1');
+  });
+
+  it('segue a nova ordem da mesa', () => {
+    const c = config(3);
+    expect(at({ ...c, seats: [c.seats[0]!, c.seats[2]!, c.seats[1]!] }, [r(1, 2, 0)])).toBe('p2');
+  });
+
+  it('inclui quem acabou de entrar', () => {
+    const c = config(2);
+    expect(at({ ...c, seats: [c.seats[0]!, { id: 'novo', name: 'N', joinedAt: 1 }, c.seats[1]!] }, [r(1, 0)])).toBe('novo');
   });
 });
 

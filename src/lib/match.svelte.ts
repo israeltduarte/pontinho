@@ -1,13 +1,18 @@
-import { correctRound, play, readRound, type Config, type Outcome, type Round, type Seat } from './game';
+import { prefersReducedMotion } from 'svelte/motion';
+import { unlockAudio } from './audio';
+import { correctRound, dealerAt, play, readRound, type Config, type Outcome, type Round, type Seat } from './game';
 
 const STORAGE_KEY = 'pontinho:v1';
 /** Partidas encerradas por "Novo jogo", da mais antiga para a mais nova. */
 const HISTORY_KEY = 'pontinho:historico';
-/** Tempo em que o último estouro fica na tela antes de os totais caírem para o valor final. */
-const REVEAL_MS = 1500;
-/** Intervalo entre um estouro e o próximo; encolhe para a fila toda não passar de QUEUE_MS. */
-const STEP_MS = 850;
-const QUEUE_MS = 2600;
+/** Fila de estouros, em ms. Com muitos na mesma rodada, tudo encolhe para caber em QUEUE_MS. */
+const BURST_STEP = 850;
+const BURST_HOLD = 1500;
+/** Quem é eliminado estoura, espera e só então a carta cai. */
+const FALL_AFTER = 800;
+const FALL_STEP = 2000;
+const FALL_HOLD = 1300;
+const QUEUE_MS = 7500;
 const MAX_DIGITS = 4;
 
 interface Saved {
@@ -60,14 +65,19 @@ class Match {
   reveal = $state.raw<Outcome | null>(null);
   /** Quantos estouros da fila já apareceram. */
   #shown = $state(0);
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  /** Eliminados desta rodada cuja carta já caiu. */
+  fallen = $state.raw<string[]>([]);
+  #timers: ReturnType<typeof setTimeout>[] = [];
+  /** A vitória acabou de acontecer e a comemoração ainda não terminou. */
+  celebrating = $state(false);
 
   game = $derived(play(this.config, this.rounds));
   alive = $derived(this.game.players.filter((p) => !p.out));
   pending = $derived(readRound(this.game.players, this.draft));
   over = $derived(this.game.result.kind !== 'playing');
   /** Fim de jogo já visível, depois da animação do último estouro. */
-  finished = $derived(this.over && !this.reveal);
+  finished = $derived(this.over && !this.reveal && !this.celebrating);
+  dealerId = $derived(dealerAt(this.config, this.game));
   /** Jogadores como estavam antes da rodada em animação. */
   #before = $derived(this.reveal ? play(this.config, this.rounds.slice(0, -1)).players : []);
 
@@ -78,7 +88,8 @@ class Match {
   /** Campo vazio que o app vai contar como 0. */
   isInferred = (id: string) => this.pending !== null && id in this.pending && !this.draft[id];
 
-  isBursting = (id: string) => (this.reveal?.burst.slice(0, this.#shown) ?? []).includes(id);
+  isBursting = (id: string) =>
+    (this.reveal?.burst.slice(0, this.#shown) ?? []).includes(id) && !this.fallen.includes(id);
 
   /** Quem estourou mas ainda espera a vez na fila: segue como estava, com os pontos da rodada à parte. */
   waiting(id: string) {
@@ -117,11 +128,13 @@ class Match {
   }
 
   #closeRound(round: Round) {
+    unlockAudio();
     this.rounds = [...this.rounds, round];
     this.draft = {};
     this.#focusFirst();
     const outcome = this.game.outcomes.at(-1)!;
     this.#setReveal(outcome.burst.length ? outcome : null);
+    this.celebrating = this.game.result.kind === 'won' && !prefersReducedMotion.current;
   }
 
   /** Tira a última rodada e devolve os pontos aos campos, para corrigir. */
@@ -147,6 +160,8 @@ class Match {
   restart(played = this.config) {
     archive(played, this.rounds);
     this.#setReveal(null);
+    // A vez de dar as cartas continua de uma partida para a outra.
+    this.config = { ...this.config, dealer: { id: this.dealerId, round: 0 } };
     this.rounds = [];
     this.#clampJoins();
     this.draft = {};
@@ -195,21 +210,31 @@ class Match {
   }
 
   #setReveal(outcome: Outcome | null) {
-    clearTimeout(this.#timer);
+    this.#timers.forEach(clearTimeout);
+    this.#timers = [];
+    this.celebrating = false;
+    this.fallen = [];
+    this.#shown = outcome ? 1 : 0;
     this.reveal = outcome;
-    this.#shown = 1;
     if (!outcome) return;
-    const step = Math.min(STEP_MS, QUEUE_MS / outcome.burst.length);
-    const advance = () => {
-      if (this.#shown < outcome.burst.length) {
-        this.#shown += 1;
-        schedule();
-      } else this.reveal = null;
-    };
-    const schedule = () => {
-      this.#timer = setTimeout(advance, this.#shown < outcome.burst.length ? step : REVEAL_MS);
-    };
-    schedule();
+
+    const events: [at: number, run: () => void][] = [];
+    let at = 0;
+    let end = 0;
+    outcome.burst.forEach((id, i) => {
+      events.push([at, () => (this.#shown = i + 1)]);
+      if (outcome.alive.includes(id)) {
+        end = at + BURST_HOLD;
+        at += BURST_STEP;
+      } else {
+        events.push([at + FALL_AFTER, () => (this.fallen = [...this.fallen, id])]);
+        end = at + FALL_AFTER + FALL_HOLD;
+        at += FALL_STEP;
+      }
+    });
+    events.push([end, () => (this.reveal = null)]);
+    const pace = Math.min(1, QUEUE_MS / end);
+    this.#timers = events.map(([when, run]) => setTimeout(run, when * pace));
   }
 }
 

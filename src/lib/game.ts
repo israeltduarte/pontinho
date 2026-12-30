@@ -13,6 +13,8 @@ export interface Config {
   limit: number;
   /** Quantos estouros cada um aguenta antes de sair no seguinte. */
   bursts: number;
+  /** Quem deu as cartas em certa rodada (0 é a primeira); as outras seguem a ordem da mesa. */
+  dealer?: { id: string; round: number };
 }
 
 /** Pontos de uma rodada, por id de jogador. Quem já saiu não aparece. */
@@ -31,6 +33,8 @@ export interface Outcome {
   /** Totais antes de quem estourou voltar para o maior total válido. */
   rawTotals: Record<string, number>;
   burst: string[];
+  /** Quem segue no jogo depois da rodada. */
+  alive: string[];
 }
 
 export type Result = { kind: 'playing' } | { kind: 'won'; winner: Player } | { kind: 'draw' };
@@ -81,10 +85,7 @@ function applyRound(game: Game, round: Round, max: number): void {
 
   const burst = inRound.filter((p) => p.total > max);
   const safe = inRound.filter((p) => p.total <= max);
-  game.outcomes.push({
-    rawTotals: Object.fromEntries(inRound.map((p) => [p.id, p.total])),
-    burst: burst.map((p) => p.id),
-  });
+  const rawTotals = Object.fromEntries(inRound.map((p) => [p.id, p.total]));
 
   // Só um ficou abaixo do limite: ele vence, mesmo que os outros ainda tivessem vidas.
   const soleSafe = safe.length === 1;
@@ -102,6 +103,7 @@ function applyRound(game: Game, round: Round, max: number): void {
   }
 
   const alive = game.players.filter((p) => !p.out);
+  game.outcomes.push({ rawTotals, burst: burst.map((p) => p.id), alive: alive.map((p) => p.id) });
   if (alive.length === 1) game.result = { kind: 'won', winner: alive[0]! };
   else if (alive.length === 0) game.result = { kind: 'draw' };
 }
@@ -159,4 +161,33 @@ export function correctRound(config: Config, rounds: Round[], index: number, fix
     effects.push(`A partida acaba na rodada ${next.length}. ${dropped === 1 ? 'A rodada seguinte será apagada' : `As ${dropped} rodadas seguintes serão apagadas`}.`);
   }
   return { rounds: next, game, effects };
+}
+
+/** Quem dá as cartas na rodada `round`: anda uma cadeira por rodada e pula quem já saiu. */
+export function dealerAt(config: Config, game: Game, round = game.outcomes.length): string {
+  const order = config.seats.map((s) => s.id);
+  const anchor = config.dealer && order.includes(config.dealer.id) ? config.dealer : { id: order[0]!, round: 0 };
+  const over = game.result.kind !== 'playing';
+  /** Depois da rodada `i`; no fim da partida todos voltam a contar, porque a próxima mão é de um jogo novo. */
+  const seated = (id: string, i: number) =>
+    (over && i === game.outcomes.length - 1) ||
+    game.outcomes[i]!.alive.includes(id) ||
+    config.seats.find((s) => s.id === id)!.joinedAt === i + 1;
+  const step = (from: string, direction: 1 | -1, allowed: (id: string) => boolean) => {
+    const at = order.indexOf(from);
+    for (let n = 1; n <= order.length; n++) {
+      const id = order[(at + direction * n + order.length * n) % order.length]!;
+      if (allowed(id)) return id;
+    }
+    return from;
+  };
+
+  let id = anchor.id;
+  for (let i = anchor.round; i < round; i++) id = step(id, 1, (next) => seated(next, i));
+  for (let i = anchor.round; i > round; i--) id = step(id, -1, (next) => i < 2 || !game.outcomes[i - 2] || seated(next, i - 2));
+  // Uma correção pode ter tirado do jogo quem estava marcado.
+  if (!over && game.players.find((p) => p.id === id)?.out) {
+    id = step(id, 1, (next) => !game.players.find((p) => p.id === next)?.out);
+  }
+  return id;
 }

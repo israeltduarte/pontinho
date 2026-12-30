@@ -1,8 +1,20 @@
+<script module lang="ts">
+  import { cubicInOut } from 'svelte/easing';
+  import { crossfade } from 'svelte/transition';
+
+  // O baralho viaja da carta de um jogador para a do próximo.
+  const [send, receive] = crossfade({
+    duration: () => (prefersReducedMotion.current ? 0 : 700),
+    easing: cubicInOut,
+  });
+</script>
+
 <script lang="ts">
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
   import { escape, maxSafe, type Player } from '../lib/game';
   import { match } from '../lib/match.svelte';
+  import DealerIcon from './DealerIcon.svelte';
 
   let { player: current }: { player: Player } = $props();
 
@@ -19,6 +31,8 @@
   const typed = $derived(waiting?.points ?? Number(match.draft[player.id] || 0));
   const next = $derived(total + typed);
   const active = $derived(match.activeId === player.id);
+  const dealing = $derived(!match.over && !match.reveal && match.dealerId === player.id);
+  const slam = $derived(match.fallen.includes(player.id));
   const locked = $derived(current.out || match.over);
   /** Força do tremor: quase nada em 100, bem forte a partir de 150. */
   const force = $derived(Math.min(0.3 + ((total - max) / max) * 2.2, 1.6));
@@ -46,7 +60,7 @@
 </script>
 
 <li
-  class={['lane', { last: player.lastLife, out, bursting, active, winner }]}
+  class={['lane', { last: player.lastLife, out, bursting, active, winner, slam }]}
   style:--force={bursting ? force : null}
 >
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (atalho de toque; o campo ao lado é o controle) -->
@@ -55,7 +69,12 @@
     <div class="fill" style:transform="scaleX({winner ? 1 : share(total)})"></div>
 
     <div class="who">
-      <span class="name">{player.name}</span>
+      <span class="title">
+        <span class="name">{player.name}</span>
+        {#if dealing}
+          <span class="deck" title="Dá as cartas" in:receive={{ key: 'deck' }} out:send={{ key: 'deck' }}><DealerIcon /></span>
+        {/if}
+      </span>
       <span class="meta">
         {#if !player.out}
           <span class="lives" role="img" aria-label="{player.lives + 1} de {match.config.bursts + 1} vidas">
@@ -147,7 +166,6 @@
     border: 3px solid var(--card);
     color: var(--card);
     background: var(--card-back);
-    animation: flip 420ms var(--glide);
   }
   .out .fill {
     display: none;
@@ -180,6 +198,16 @@
     display: grid;
     gap: 4px;
     min-width: 0;
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .deck {
+    flex: none;
+    font-size: 17px;
   }
   .name {
     font: 650 25px/1.05 var(--display);
@@ -271,9 +299,81 @@
       transform: translateX(calc(-3px * var(--force)));
     }
   }
-  @keyframes flip {
+  /* A eliminação: a carta salta da mesa, gira no ar e bate virada para baixo. */
+  .slam {
+    position: relative;
+    z-index: 2;
+    transition: none;
+  }
+  .slam .track {
+    animation: slam 1000ms both;
+  }
+  .slam .who,
+  .slam .total {
+    animation: settle 1000ms both;
+  }
+  .slam::after {
+    content: '';
+    position: absolute;
+    inset: 0 82px 0 0;
+    border: 2px solid var(--card);
+    border-radius: 14px;
+    opacity: 0;
+    pointer-events: none;
+    animation: ring 520ms 730ms var(--glide);
+  }
+  @keyframes slam {
+    0% {
+      transform: perspective(900px);
+      background: var(--bust);
+      animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+    }
+    22% {
+      background: var(--bust);
+    }
+    23% {
+      background: var(--card-back);
+    }
+    42% {
+      transform: perspective(900px) translate3d(10px, -34px, 190px) rotateX(200deg) rotateZ(-7deg);
+      animation-timing-function: linear;
+    }
+    58% {
+      transform: perspective(900px) translate3d(4px, -38px, 210px) rotateX(330deg) rotateZ(4deg);
+      animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6);
+    }
+    74% {
+      transform: perspective(900px) translate3d(0, 3px, -45px) rotateX(360deg);
+      animation-timing-function: ease-out;
+    }
+    85% {
+      transform: perspective(900px) translate3d(0, -2px, 14px) rotateX(360deg);
+    }
+    100% {
+      transform: perspective(900px) rotateX(360deg);
+      background: var(--card-back);
+    }
+  }
+  @keyframes settle {
+    0%,
+    20% {
+      opacity: 1;
+    }
+    24%,
+    72% {
+      opacity: 0;
+    }
+    78% {
+      opacity: 1;
+    }
+  }
+  @keyframes ring {
     from {
-      transform: perspective(700px) rotateX(90deg);
+      opacity: 0.9;
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.07, 1.45);
     }
   }
   @keyframes lose {
@@ -302,6 +402,12 @@
     }
     .meta {
       font-size: 16px;
+    }
+    .deck {
+      font-size: 22px;
+    }
+    .slam::after {
+      right: 130px;
     }
     .lives svg {
       width: 17px;
