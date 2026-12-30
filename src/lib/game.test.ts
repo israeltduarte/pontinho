@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { escape, play, readRound, type Config, type Round } from './game';
+
+const config = (n: number, limit = 100, bursts = 1): Config => ({
+  seats: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `J${i}` })),
+  limit,
+  bursts,
+});
+const r = (...scores: number[]): Round => Object.fromEntries(scores.map((s, i) => [`p${i}`, s]));
+
+describe('regras', () => {
+  it('99 ainda vale e 100 estoura', () => {
+    const g = play(config(3), [r(99, 100, 5)]);
+    expect(g.players.map((p) => p.lives)).toEqual([1, 0, 1]);
+  });
+
+  it('quem estoura volta com o maior total válido', () => {
+    const g = play(config(3), [r(120, 40, 62)]);
+    expect(g.players[0]).toMatchObject({ total: 62, lives: 0, lastLife: true, out: false });
+    expect(g.outcomes[0]!.rawTotals.p0).toBe(120);
+  });
+
+  it('o segundo estouro elimina', () => {
+    const g = play(config(3), [r(120, 40, 62), r(50, 0, 1)]);
+    expect(g.players[0]!.out).toBe(true);
+    expect(g.result.kind).toBe('playing');
+  });
+
+  it('vence o único que não estourou, mesmo se os outros tinham vidas', () => {
+    const g = play(config(3), [r(120, 40, 130)]);
+    expect(g.result).toMatchObject({ kind: 'won', winner: { id: 'p1' } });
+  });
+
+  it('se todos estouram e têm vidas, todos voltam a zero', () => {
+    const g = play(config(2), [r(120, 130)]);
+    expect(g.players.map((p) => p.total)).toEqual([0, 0]);
+    expect(g.result.kind).toBe('playing');
+  });
+
+  it('se todos saem juntos, é empate', () => {
+    expect(play(config(2, 100, 0), [r(120, 130)]).result.kind).toBe('draw');
+  });
+});
+
+describe('leitura da rodada', () => {
+  const { players } = play(config(3), []);
+  it('completa com 0 o único campo vazio', () => {
+    expect(readRound(players, { p0: '10', p2: '7' })).toEqual({ p0: 10, p1: 0, p2: 7 });
+  });
+  it('não completa se alguém já tem 0', () => {
+    expect(readRound(players, { p0: '0', p2: '7' })).toBeNull();
+  });
+  it('espera quando faltam dois', () => {
+    expect(readRound(players, { p0: '10' })).toBeNull();
+  });
+});
+
+/** Cópia fiel da lógica do MatchComponent antigo (Angular), sem DOM. Serve de gabarito. */
+function legacy(n: number, limit: number, bursts: number) {
+  const maxPoints = limit - 1;
+  const players = Array.from({ length: n }, (_, i) => ({
+    id: `p${i}`, total: 0, scape: maxPoints as number | '-', hasExploded: false, lifes: bursts, isPlaying: true,
+  }));
+  type P = (typeof players)[number];
+  let winner: string | null = null;
+  const exploded = (p: P) => p.total > maxPoints;
+  const eliminate = (p: P) => { p.isPlaying = false; p.scape = '-'; };
+  const highest = () => players.filter((p) => p.total <= maxPoints).reduce((h, p) => Math.max(h, p.total), 0);
+  return {
+    players,
+    winner: () => winner,
+    submit(score: Round) {
+      players.filter((p) => p.isPlaying).forEach((p) => {
+        p.total += score[p.id]!;
+        if (exploded(p)) {
+          if (p.lifes == 0) { p.lifes = -1; eliminate(p); }
+          else if (p.lifes == 1) { p.hasExploded = true; p.lifes--; }
+          else if (p.lifes > 1) p.lifes--;
+        }
+        if (p.isPlaying) p.scape = maxPoints - p.total;
+      });
+      const playing = players.filter((p) => p.isPlaying && !exploded(p));
+      if (playing.length === 1) {
+        players.filter(exploded).forEach(eliminate);
+        winner = playing[0]!.id;
+      }
+      players.filter((p) => p.isPlaying && exploded(p)).forEach((p) => {
+        p.total = highest();
+        p.scape = maxPoints - p.total;
+      });
+    },
+  };
+}
+
+it('joga igual ao app antigo em 20 mil partidas aleatórias', () => {
+  let seed = 42;
+  const rand = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * n);
+  };
+  let wins = 0;
+  for (let m = 0; m < 20000; m++) {
+    const cfg = config(2 + rand(6), [50, 100, 101, 200][rand(4)], rand(4));
+    const old = legacy(cfg.seats.length, cfg.limit, cfg.bursts);
+    const rounds: Round[] = [];
+    for (let i = 0; i < 200; i++) {
+      const alive = old.players.filter((p) => p.isPlaying);
+      const round = Object.fromEntries(alive.map((p) => [p.id, rand(4) === 0 ? 0 : rand(cfg.limit * 0.7)]));
+      rounds.push(round);
+      old.submit(round);
+      const now = play(cfg, rounds);
+      expect(now.players.map((p) => [p.total, p.out, p.out ? '-' : escape(p, cfg), p.out ? null : p.lives, !p.out && p.lastLife]))
+        .toEqual(old.players.map((p) => [p.total, !p.isPlaying, p.scape, p.isPlaying ? p.lifes : null, p.isPlaying && p.hasExploded]));
+      if (old.winner()) {
+        expect(now.result).toMatchObject({ kind: 'won', winner: { id: old.winner() } });
+        wins++;
+        break;
+      }
+      // Casos em que o app antigo travava ou pedia uma rodada solitária: o novo encerra na hora.
+      const left = old.players.filter((p) => p.isPlaying).length;
+      if (left < 2) {
+        expect(now.result.kind).toBe(left === 1 ? 'won' : 'draw');
+        break;
+      }
+      expect(now.result.kind).toBe('playing');
+    }
+  }
+  expect(wins).toBeGreaterThan(15000);
+}, 60000);
