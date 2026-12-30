@@ -4,7 +4,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Component } from 'svelte';
   import CorrectRound from './components/CorrectRound.svelte';
-  import DealerIcon from './components/DealerIcon.svelte';
+  import DealerSeal from './components/DealerSeal.svelte';
   import Finish from './components/Finish.svelte';
   import History from './components/History.svelte';
   import Keypad from './components/Keypad.svelte';
@@ -105,7 +105,7 @@
     {/if}
     <div class={['second', { inline: match.finished }]}>
       <p class="dealer">
-        {#if dealer && !match.over}<DealerIcon /><span>{dealer.name} dá as cartas</span>{/if}
+        {#if dealer && !match.over}<b><DealerSeal /></b><span>{dealer.name}</span> <i>dá as cartas</i>{/if}
       </p>
       {#if watching}
         <span class={['live on', viewer.status]} role="status">
@@ -229,6 +229,15 @@
     min-width: 0;
     font-size: 16px;
     font-weight: 600;
+  }
+  .dealer i {
+    flex: none;
+    margin-left: -3px;
+    font-style: normal;
+  }
+  .dealer b {
+    flex: none;
+    font-size: 28px;
   }
   .dealer span {
     overflow: hidden;

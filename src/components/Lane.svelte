@@ -2,7 +2,7 @@
   import { cubicInOut } from 'svelte/easing';
   import { crossfade } from 'svelte/transition';
 
-  // O baralho viaja da carta de um jogador para a do próximo.
+  // O selo viaja da carta de um jogador para a do próximo.
   const [send, receive] = crossfade({
     duration: () => (prefersReducedMotion.current ? 0 : 700),
     easing: cubicInOut,
@@ -14,7 +14,7 @@
   import { cubicOut } from 'svelte/easing';
   import { escape, maxSafe, type Player } from '../lib/game';
   import { match } from '../lib/match.svelte';
-  import DealerIcon from './DealerIcon.svelte';
+  import DealerSeal from './DealerSeal.svelte';
 
   let { player: current }: { player: Player } = $props();
 
@@ -69,12 +69,7 @@
     <div class="fill" style:transform="scaleX({winner ? 1 : share(total)})"></div>
 
     <div class="who">
-      <span class="title">
-        <span class="name">{player.name}</span>
-        {#if dealing}
-          <span class="deck" title="Dá as cartas" in:receive={{ key: 'deck' }} out:send={{ key: 'deck' }}><DealerIcon /></span>
-        {/if}
-      </span>
+      <span class="name">{player.name}</span>
       <span class="meta">
         {#if !player.out}
           <span class="lives" role="img" aria-label="{player.lives + 1} de {match.config.bursts + 1} vidas">
@@ -115,11 +110,15 @@
       match.advance();
     }}
   />
+  {#if dealing}
+    <span class="seal" title="Dá as cartas" in:receive={{ key: 'seal' }} out:send={{ key: 'seal' }}><DealerSeal stamp /></span>
+  {/if}
 </li>
 
 <style>
   .lane {
     --tone: var(--calm);
+    position: relative;
     display: grid;
     grid-template-columns: 1fr 76px;
     gap: 6px;
@@ -202,15 +201,14 @@
     gap: 4px;
     min-width: 0;
   }
-  .title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .deck {
-    flex: none;
-    font-size: 17px;
+  .seal {
+    /* Lacra a junção entre a carta e a caixa de pontos, no espaço livre das duas. */
+    position: absolute;
+    top: -2px;
+    right: calc(76px + 3px - 0.5em);
+    z-index: 1;
+    font-size: 34px;
+    pointer-events: none;
   }
   .name {
     font: 650 25px/1.05 var(--display);
@@ -304,7 +302,6 @@
   }
   /* A eliminação: a carta salta da mesa, gira no ar e bate virada para baixo. */
   .slam {
-    position: relative;
     z-index: 2;
   }
   .slam .track {
@@ -411,8 +408,10 @@
     .meta {
       font-size: 16px;
     }
-    .deck {
-      font-size: 22px;
+    .seal {
+      top: -4px;
+      right: calc(120px + 5px - 0.5em);
+      font-size: 50px;
     }
     .slam:not(.done)::after {
       right: 130px;
