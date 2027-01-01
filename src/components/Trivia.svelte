@@ -3,7 +3,8 @@
   import { facts } from '../lib/trivia';
   import { drawFact, opensAlone, setOpensAlone } from '../lib/trivia-draw';
 
-  let { onclose }: { onclose: () => void } = $props();
+  /** `idle`: abriu sozinha, e mexer o cursor já fecha. Aberta pela lâmpada, espera um toque. */
+  let { idle, onclose }: { idle: boolean; onclose: () => void } = $props();
 
   let index = $state(drawFact(facts.length));
   let alone = $state(opensAlone());
@@ -27,6 +28,13 @@
   const touch = (e: MouseEvent) => {
     if (!(e.target as Element).closest('button, label')) shut();
   };
+  /** O navegador avisa a posição do cursor mesmo parado; só conta se ele andou de verdade. */
+  let from: { x: number; y: number } | null = null;
+  function move(e: PointerEvent) {
+    if (!idle || e.pointerType !== 'mouse') return;
+    from ??= { x: e.screenX, y: e.screenY };
+    if (Math.hypot(e.screenX - from.x, e.screenY - from.y) > 6) shut();
+  }
   /** Começar a digitar os pontos fecha e já conta o número. */
   function key(e: KeyboardEvent) {
     if (!/^\d$/.test(e.key) || match.watching || match.over) return;
@@ -35,6 +43,8 @@
     match.press(e.key);
   }
 </script>
+
+<svelte:window onpointermove={move} onwheel={() => idle && shut()} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Esc e Fechar fazem o mesmo) -->
 <dialog

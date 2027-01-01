@@ -49,13 +49,18 @@
 
   // Ninguém toca na tela há um tempo e não há pontos pela metade: uma curiosidade para passar o tempo.
   let touched = $state(0);
+  /** A curiosidade abriu sozinha: qualquer movimento do cursor fecha. */
+  let idle = $state(false);
   $effect(() => {
     void touched;
     void match.rounds;
     const typing = Object.values(match.draft).some(Boolean);
     if (!ready || !started || match.over || match.reveal || dialog || correcting !== null || typing) return;
     const timer = setTimeout(() => {
-      if (!document.hidden && opensAlone() && !document.querySelector('dialog[open]')) dialog = 'trivia';
+      if (!document.hidden && opensAlone() && !document.querySelector('dialog[open]')) {
+        idle = true;
+        dialog = 'trivia';
+      }
     }, IDLE);
     return () => clearTimeout(timer);
   });
@@ -97,6 +102,8 @@
     touched += 1;
     if (watching) unlockAudio();
   }}
+  onpointermove={() => (touched += 1)}
+  onwheel={() => (touched += 1)}
   onkeydown={() => (touched += 1)}
 />
 
@@ -130,7 +137,10 @@
       <p class="dealer">
         {#if dealer && !match.over}<b><DealerSeal /></b><span>{dealer.name}</span> <i>dá as cartas</i>{/if}
       </p>
-      <button class="bulb" aria-label="Curiosidades" title="Curiosidades" onclick={() => (dialog = 'trivia')}>
+      <button class="bulb" aria-label="Curiosidades" title="Curiosidades" onclick={() => {
+          idle = false;
+          dialog = 'trivia';
+        }}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M9 18h6M10 21h4M8.5 15c0-2-2.5-3-2.5-6.2a6 6 0 0 1 12 0c0 3.2-2.5 4.2-2.5 6.2z" />
         </svg>
@@ -175,7 +185,7 @@
 {#if correcting !== null}<CorrectRound index={correcting} onclose={() => (correcting = null)} />{/if}
 {#if dialog === 'restart'}<ConfirmRestart onclose={close} />{/if}
 {#if dialog === 'history'}<History onclose={close} />{/if}
-{#if dialog === 'trivia'}{#await trivia() then { default: Trivia }}<Trivia onclose={close} />{/await}{/if}
+{#if dialog === 'trivia'}{#await trivia() then { default: Trivia }}<Trivia {idle} onclose={close} />{/await}{/if}
 {#if dialog === 'live'}{#await live() then { default: Live }}<Live onclose={close} />{/await}{/if}
 
 <style>
