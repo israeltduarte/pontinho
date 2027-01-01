@@ -1,33 +1,15 @@
-import { play, type Config, type Game, type Round } from './game';
+import { play, type Config, type Game, type Round } from '../game';
+import { BACK, BUST, CALM, GOLD, LAST, TAU, clamp, deck, display, easeInOut, easeOut, glow, mix, noise, span, spring, synth, type MakeFinale, type Sprite } from './kit';
 
 /**
- * Comemoração da vitória. Refaz a partida que acabou de ser jogada em um mostrador de relógio e a transforma em festa.
+ * Refaz a partida que acabou de ser jogada em um mostrador de relógio e a transforma em festa.
  * Tudo é função do tempo, sem estado entre quadros: `draw(t)` desenha qualquer instante.
  */
 
-const GOLD = '#ffd873';
-const CALM = '#7fd8ca';
-const LAST = '#ffc53d';
-const BUST = '#f4695c';
-const BACK = '#8e1f2f';
-const INK = '#0d2b28';
-const TAU = Math.PI * 2;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 /** Marcos, em segundos. */
-export const T = { dial: 0.5, replay: 1.9, collapse: 8.6, hush: 9.5, bloom: 10.2, scatter: 17.2, end: 18.8 };
-
-const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-const span = (t: number, from: number, to: number) => clamp((t - from) / (to - from));
-const easeOut = (k: number) => 1 - (1 - k) ** 3;
-const easeInOut = (k: number) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
-const spring = (k: number) => (k >= 1 ? 1 : 1 - Math.exp(-6 * k) * Math.cos(9 * k));
-/** Aleatório estável: o mesmo índice dá sempre o mesmo valor. */
-const noise = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
+const T = { dial: 0.5, replay: 1.9, collapse: 8.6, hush: 9.5, bloom: 10.2, scatter: 17.2, end: 18.8 };
 
 interface Leg {
   from: number;
@@ -82,26 +64,7 @@ const roundsAt = (t: number, total: number) => {
   return ((u + u * u) / 2) * total;
 };
 
-type Sprite = HTMLCanvasElement;
-function sprite(w: number, h: number, scale: number, paint: (c: CanvasRenderingContext2D) => void): Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w * scale);
-  canvas.height = Math.ceil(h * scale);
-  const c = canvas.getContext('2d')!;
-  c.scale(scale, scale);
-  paint(c);
-  return canvas;
-}
-
-export interface Finale {
-  draw(t: number): void;
-  sound(audio: AudioContext): () => void;
-}
-
-export function createFinale(
-  canvas: HTMLCanvasElement,
-  { config, rounds, winnerId, now }: { config: Config; rounds: Round[]; winnerId: string; now: Date },
-): Finale {
+export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now }) => {
   const c = canvas.getContext('2d')!;
   const W = canvas.clientWidth;
   const H = canvas.clientHeight;
@@ -116,64 +79,14 @@ export function createFinale(
   const cx = W / 2;
   const cy = H * 0.47;
   const R = Math.min(W * 0.4, H * 0.3);
-  const display = (px: number, weight = 700) => `${weight} ${px}px "Rokkitt Variable", Rockwell, serif`;
   const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(now);
   const hour = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(now);
 
   // ---------- peças pré-desenhadas
-  const glow = (color: string) =>
-    sprite(64, 64, 1, (g) => {
-      const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      fade.addColorStop(0, color);
-      fade.addColorStop(0.25, color + 'aa');
-      fade.addColorStop(1, color + '00');
-      g.fillStyle = fade;
-      g.fillRect(0, 0, 64, 64);
-    });
   const lights = { gold: glow('#ffd873'), calm: glow(CALM), bust: glow(BUST), white: glow('#ffffff') };
 
   const cw = clamp(Math.min(W, H) * 0.15, 54, 104);
-  const ch = cw * 1.42;
-  const SUITS = ['♠', '♥', '♣', '♦'];
-  const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-  const body = (g: CanvasRenderingContext2D, fill: string) => {
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.roundRect(0.5, 0.5, cw - 1, ch - 1, cw * 0.09);
-    g.fill();
-    g.strokeStyle = 'rgba(3,31,28,.35)';
-    g.lineWidth = 1;
-    g.stroke();
-    if (fill === '#fff') return;
-    g.fillStyle = fill;
-    g.beginPath();
-    g.roundRect(cw * 0.06, cw * 0.06, cw * 0.88, ch - cw * 0.12, cw * 0.06);
-    g.fill();
-  };
-  const back = sprite(cw, ch, dpr, (g) => body(g, BACK));
-  const faces = Array.from({ length: 52 }, (_, i) =>
-    sprite(cw, ch, dpr, (g) => {
-      const suit = SUITS[i % 4]! + '\uFE0E';
-      body(g, '#fff');
-      g.fillStyle = i % 2 ? '#c81e33' : INK;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.font = `${cw * 0.56}px serif`;
-      g.fillText(suit, cw / 2, ch / 2);
-      for (let turn = 0; turn < 2; turn++) {
-        g.save();
-        if (turn) {
-          g.translate(cw, ch);
-          g.rotate(Math.PI);
-        }
-        g.font = display(cw * 0.27);
-        g.fillText(RANKS[i % 13]!, cw * 0.18, cw * 0.2);
-        g.font = `${cw * 0.18}px serif`;
-        g.fillText(suit, cw * 0.18, cw * 0.41);
-        g.restore();
-      }
-    }),
-  );
+  const { ch, back, faces } = deck(cw, dpr);
 
   // ---------- mostrador
   const angle = (n: number) => -Math.PI / 2 + (n / N) * TAU;
@@ -485,45 +398,7 @@ export function createFinale(
 
   // ---------- som, todo sintetizado
   function sound(audio: AudioContext) {
-    const t0 = audio.currentTime + 0.05;
-    const master = audio.createGain();
-    master.gain.value = 0.7;
-    const limiter = audio.createDynamicsCompressor();
-    limiter.threshold.value = -10;
-    limiter.ratio.value = 12;
-    master.connect(limiter).connect(audio.destination);
-
-    const tone = (at: number, freq: number, gain: number, decay: number, type: OscillatorType = 'sine', glide = freq, attack = 0.006) => {
-      const osc = audio.createOscillator();
-      const amp = audio.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, t0 + at);
-      if (glide !== freq) osc.frequency.exponentialRampToValueAtTime(glide, t0 + at + decay * 0.8);
-      amp.gain.setValueAtTime(0.0001, t0 + at);
-      amp.gain.exponentialRampToValueAtTime(gain, t0 + at + attack);
-      amp.gain.exponentialRampToValueAtTime(0.0001, t0 + at + attack + decay);
-      osc.connect(amp).connect(master);
-      osc.start(t0 + at);
-      osc.stop(t0 + at + attack + decay + 0.05);
-    };
-    const hiss = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
-    hiss.getChannelData(0).forEach((_, i, data) => (data[i] = Math.random() * 2 - 1));
-    const wind = (at: number, dur: number, gain: number, from: number, to: number, rising = false) => {
-      const src = audio.createBufferSource();
-      src.buffer = hiss;
-      src.loop = true;
-      const filter = audio.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.Q.value = 1.2;
-      filter.frequency.setValueAtTime(from, t0 + at);
-      filter.frequency.exponentialRampToValueAtTime(to, t0 + at + dur);
-      const amp = audio.createGain();
-      amp.gain.setValueAtTime(rising ? 0.0001 : gain, t0 + at);
-      amp.gain.exponentialRampToValueAtTime(rising ? gain : 0.0001, t0 + at + dur);
-      src.connect(filter).connect(amp).connect(master);
-      src.start(t0 + at);
-      src.stop(t0 + at + dur);
-    };
+    const { tone, wind, stop } = synth(audio);
 
     const PENTA = [0, 2, 4, 7, 9];
     const note = (i: number, base = 261.63) => base * 2 ** (Math.floor(i / 5) + PENTA[((i % 5) + 5) % 5]! / 12);
@@ -561,11 +436,8 @@ export function createFinale(
     for (let i = 0; i < 26; i++) tone(T.bloom + 2 + i * 0.17, note(10 + Math.floor(noise(i) * 9)), 0.12, 1.3);
     [0, 4, 7, 12].forEach((s) => tone(T.scatter - 0.2, 261.63 * 2 ** (s / 12), 0.14, 2.4, 'triangle', undefined, 0.04));
 
-    return () => {
-      master.gain.setTargetAtTime(0, audio.currentTime, 0.12);
-      setTimeout(() => limiter.disconnect(), 900);
-    };
+    return stop;
   }
 
-  return { draw, sound };
-}
+  return { end: T.end, draw, sound };
+};

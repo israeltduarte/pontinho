@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { audio } from '../lib/audio';
-  import { createFinale, T } from '../lib/finale';
+  import { finales } from '../lib/finales';
   import { match } from '../lib/match.svelte';
 
   let { ondone }: { ondone: () => void } = $props();
@@ -13,7 +13,7 @@
   onMount(() => {
     const result = match.game.result;
     if (result.kind !== 'won') return ondone();
-    const finale = createFinale(canvas, {
+    const finale = (finales[match.finale ?? 0] ?? finales[0]!)(canvas, {
       config: match.config,
       rounds: match.rounds,
       winnerId: result.winner.id,
@@ -27,7 +27,7 @@
     let frame = requestAnimationFrame(function tick(now) {
       const t = Math.max(0, now - start) / 1000;
       skippable = t > 1;
-      if (t >= T.end) return ondone();
+      if (t >= finale.end) return ondone();
       finale.draw(t);
       frame = requestAnimationFrame(tick);
     });

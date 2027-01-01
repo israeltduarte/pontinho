@@ -1,5 +1,6 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import { unlockAudio } from './audio';
+import { drawFinale } from './finale-draw';
 import { archive } from './history';
 import { correctRound, dealerAt, play, readRound, type Config, type Outcome, type Round } from './game';
 
@@ -21,6 +22,8 @@ export interface Table {
   draft: Record<string, string>;
   /** Quando a partida terminou. */
   endedAt?: string;
+  /** Comemoração sorteada, para quem assiste ver a mesma. */
+  finale?: number;
 }
 
 /** randomUUID só existe em HTTPS; o app também é aberto pelo IP da rede local. */
@@ -48,6 +51,7 @@ class Match {
   rounds = $state.raw(this.#initial.rounds);
   draft = $state(this.#initial.draft);
   endedAt = $state(this.#initial.endedAt);
+  finale = $state(this.#initial.finale);
   /** Só assiste à mesa de outro aparelho: não edita nem salva. */
   watching = $state(false);
   activeId = $state<string | null>(null);
@@ -124,6 +128,7 @@ class Match {
     this.rounds = [...this.rounds, round];
     this.draft = {};
     this.#stampEnd();
+    if (this.game.result.kind === 'won') this.finale = drawFinale();
     this.#focusFirst();
     this.#celebrateRound();
   }
@@ -193,6 +198,7 @@ class Match {
     rounds: this.rounds,
     draft: $state.snapshot(this.draft),
     ...(this.endedAt && { endedAt: this.endedAt }),
+    ...(this.over && this.finale !== undefined && { finale: this.finale }),
   });
 
   /** Mostra a mesa de outro aparelho. Uma rodada nova entra com as mesmas animações de lá. */
@@ -206,6 +212,7 @@ class Match {
     const oneMore = !first && same([next.config, next.rounds.slice(0, -1)], [this.config, this.rounds]);
     this.draft = game.result.kind === 'playing' ? (next.draft ?? {}) : {};
     this.endedAt = next.endedAt;
+    this.finale = next.finale;
     if (unchanged) return;
     this.config = next.config;
     this.rounds = next.rounds;
