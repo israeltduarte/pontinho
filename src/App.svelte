@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Component } from 'svelte';
   import ConfirmRestart from './components/ConfirmRestart.svelte';
   import { prefersReducedMotion } from 'svelte/motion';
-  import type { Component } from 'svelte';
   import CorrectRound from './components/CorrectRound.svelte';
   import DealerSeal from './components/DealerSeal.svelte';
   import Finish from './components/Finish.svelte';
@@ -15,8 +14,9 @@
   import { keepAwake } from './lib/awake';
   import { publisher, viewer } from './lib/live.svelte';
   import { match } from './lib/match.svelte';
+  import { IDLE, opensAlone } from './lib/trivia-draw';
 
-  let dialog = $state<'settings' | 'restart' | 'history' | 'live' | null>(null);
+  let dialog = $state<'settings' | 'restart' | 'history' | 'live' | 'trivia' | null>(null);
   let correcting = $state<number | null>(null);
   const close = () => (dialog = null);
   const started = $derived(match.rounds.length > 0);
@@ -43,8 +43,23 @@
     return keepAwake();
   });
 
-  // Pesado só na hora de usar: traz o gerador de código QR.
+  // Carregadas só na hora de usar: a lista de curiosidades e o gerador de código QR.
+  const trivia = () => import('./components/Trivia.svelte');
   const live = () => import('./components/Live.svelte');
+
+  // Ninguém toca na tela há um tempo e não há pontos pela metade: uma curiosidade para passar o tempo.
+  let touched = $state(0);
+  $effect(() => {
+    void touched;
+    void match.rounds;
+    const typing = Object.values(match.draft).some(Boolean);
+    if (!ready || !started || match.over || match.reveal || dialog || correcting !== null || typing) return;
+    const timer = setTimeout(() => {
+      if (!document.hidden && opensAlone() && !document.querySelector('dialog[open]')) dialog = 'trivia';
+    }, IDLE);
+    return () => clearTimeout(timer);
+  });
+
 
   const dealer = $derived(match.game.players.find((p) => p.id === match.dealerId));
 
@@ -77,7 +92,13 @@
 </script>
 
 <!-- Quem assiste não fecha rodadas; o primeiro toque libera o som. -->
-<svelte:window onpointerdown={watching ? unlockAudio : null} />
+<svelte:window
+  onpointerdown={() => {
+    touched += 1;
+    if (watching) unlockAudio();
+  }}
+  onkeydown={() => (touched += 1)}
+/>
 
 {#if !ready}
   <div class="notice" role="status">
@@ -109,6 +130,11 @@
       <p class="dealer">
         {#if dealer && !match.over}<b><DealerSeal /></b><span>{dealer.name}</span> <i>dá as cartas</i>{/if}
       </p>
+      <button class="bulb" aria-label="Curiosidades" title="Curiosidades" onclick={() => (dialog = 'trivia')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 18h6M10 21h4M8.5 15c0-2-2.5-3-2.5-6.2a6 6 0 0 1 12 0c0 3.2-2.5 4.2-2.5 6.2z" />
+        </svg>
+      </button>
       {#if watching}
         <span class={['live on', viewer.status]} role="status">
           {viewer.status === 'live' ? 'Ao vivo' : viewer.status === 'ended' ? 'Encerrado' : 'Sem conexão'}
@@ -149,6 +175,7 @@
 {#if correcting !== null}<CorrectRound index={correcting} onclose={() => (correcting = null)} />{/if}
 {#if dialog === 'restart'}<ConfirmRestart onclose={close} />{/if}
 {#if dialog === 'history'}<History onclose={close} />{/if}
+{#if dialog === 'trivia'}{#await trivia() then { default: Trivia }}<Trivia onclose={close} />{/await}{/if}
 {#if dialog === 'live'}{#await live() then { default: Live }}<Live onclose={close} />{/await}{/if}
 
 <style>
@@ -279,6 +306,16 @@
     font-weight: 600;
     white-space: nowrap;
   }
+  .bulb svg {
+    display: block;
+    width: 24px;
+    margin: 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   header button:disabled {
     color: var(--on-table-soft);
     opacity: 0.55;
@@ -303,6 +340,20 @@
   .dock {
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
     background: var(--table-deep);
+  }
+
+  .second button {
+    padding: 0 5px;
+  }
+  .second .bulb {
+    flex: none;
+    width: 34px;
+  }
+  /* No fim, o celular precisa da linha para os outros botões. */
+  @media (max-width: 899px) {
+    .inline .bulb {
+      display: none;
+    }
   }
 
   @media (max-width: 359px) {
@@ -352,9 +403,13 @@
     span.live {
       padding-right: 14px;
     }
-    header button {
+    header button,
+    .second button {
       padding: 0 14px;
       font-size: 16px;
+    }
+    .second .bulb {
+      width: 52px;
     }
     main {
       display: contents;

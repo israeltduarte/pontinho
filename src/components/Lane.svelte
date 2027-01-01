@@ -7,6 +7,9 @@
     duration: () => (prefersReducedMotion.current ? 0 : 700),
     easing: cubicInOut,
   });
+
+  /** Jogador embaixo do selo que está sendo arrastado. */
+  let target = $state<string | null>(null);
 </script>
 
 <script lang="ts">
@@ -38,6 +41,41 @@
   const force = $derived(Math.min(0.3 + ((total - max) / max) * 2.2, 1.6));
   const share = (points: number) => Math.min(points / max, 1);
 
+  /** Arraste do selo. Ao soltar em outro jogador, a viagem até o lugar certo começa de onde o dedo está. */
+  let drag = $state<{ x: number; y: number; dx: number; dy: number; held: boolean } | null>(null);
+  let dragged = false;
+  function grab(e: PointerEvent) {
+    if (match.watching || e.button) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    dragged = false;
+    drag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, held: true };
+  }
+  function move(e: PointerEvent) {
+    if (!drag?.held) return;
+    drag.dx = e.clientX - drag.x;
+    drag.dy = e.clientY - drag.y;
+    if (Math.hypot(drag.dx, drag.dy) > 6) dragged = true;
+    if (!dragged) return;
+    const id = document
+      .elementsFromPoint(e.clientX, e.clientY)
+      .filter((el) => !el.closest('.seal'))
+      .map((el) => el.closest<HTMLElement>('.lane')?.dataset.id)
+      .find(Boolean);
+    target = id && match.alive.some((p) => p.id === id) ? id : null;
+  }
+  function drop() {
+    if (!drag?.held) return;
+    const to = target;
+    target = null;
+    drag.held = false;
+    if (to && to !== player.id) return match.deal(to);
+    drag.dx = drag.dy = 0;
+  }
+  function cancel() {
+    target = null;
+    drag = null;
+  }
+
   const counter = Tween.of(() => total, {
     duration: () => (prefersReducedMotion.current ? 0 : 650),
     easing: cubicOut,
@@ -60,7 +98,8 @@
 </script>
 
 <li
-  class={['lane', { last: player.lastLife, out, bursting, active, winner, slam, done: match.finished }]}
+  class={['lane', { last: player.lastLife, out, bursting, active, winner, slam, done: match.finished, aimed: target === player.id && !dealing }]}
+  data-id={player.id}
   style:--force={bursting ? force : null}
 >
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (atalho de toque; o campo ao lado é o controle) -->
@@ -111,7 +150,26 @@
     }}
   />
   {#if dealing}
-    <span class="seal" title="Dá as cartas" in:receive={{ key: 'seal' }} out:send={{ key: 'seal' }}><DealerSeal stamp /></span>
+    <!-- Fora da ordem do Tab para não atrapalhar quem digita; pelo teclado, a vez muda em Ajustes. -->
+    <button
+      type="button"
+      tabindex="-1"
+      class={['seal', { held: drag?.held }]}
+      disabled={match.watching}
+      title={match.watching ? 'Dá as cartas' : 'Dá as cartas. Arraste para passar a vez.'}
+      aria-label="{player.name} dá as cartas. Arraste para passar a vez."
+      style:translate={drag ? `${drag.dx}px ${drag.dy}px` : null}
+      in:receive={{ key: 'seal' }}
+      out:send={{ key: 'seal' }}
+      onpointerdown={grab}
+      onpointermove={move}
+      onpointerup={drop}
+      onpointercancel={cancel}
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => !dragged && !locked && match.activate(player.id)}
+    >
+      <DealerSeal stamp />
+    </button>
   {/if}
 </li>
 
@@ -207,8 +265,35 @@
     top: -2px;
     right: calc(76px + 3px - 0.5em);
     z-index: 1;
+    padding: 0;
     font-size: 34px;
+    line-height: 1;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: translate 320ms var(--glide);
+  }
+  .seal::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+  .seal:disabled {
+    cursor: default;
     pointer-events: none;
+  }
+  .held {
+    z-index: 4;
+    cursor: grabbing;
+    transition: none;
+    scale: 1.35;
+    filter: drop-shadow(0 8px 8px rgb(3 32 29 / 0.45));
+  }
+  .aimed .track {
+    outline: 4px solid var(--card-back);
+    outline-offset: -4px;
   }
   .name {
     font: 650 25px/1.05 var(--display);

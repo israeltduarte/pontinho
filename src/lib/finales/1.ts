@@ -1,4 +1,4 @@
-import { play, type Config, type Game, type Round } from '../game';
+import { matchLines, paintDial, paintLegend, valueAt, type Line } from '../chart';
 import { BACK, BUST, CALM, GOLD, LAST, TAU, clamp, deck, display, easeInOut, easeOut, glow, mix, noise, span, spring, synth, type MakeFinale, type Sprite } from './kit';
 
 /**
@@ -9,58 +9,15 @@ import { BACK, BUST, CALM, GOLD, LAST, TAU, clamp, deck, display, easeInOut, eas
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 /** Marcos, em segundos. */
-const T = { dial: 0.5, replay: 1.9, collapse: 8.6, hush: 9.5, bloom: 10.2, scatter: 17.2, end: 18.8 };
-
-interface Leg {
-  from: number;
-  raw: number;
-  to: number;
-  burst: boolean;
-  last: boolean;
-}
-interface Thread {
-  name: string;
-  start: number;
-  legs: Leg[];
-  out: boolean;
-  winner: boolean;
-}
-
-function threads(config: Config, rounds: Round[], game: Game, winnerId: string): Thread[] {
-  const stages = rounds.map((_, i) => play(config, rounds.slice(0, i)));
-  stages.push(game);
-  const totalAt = (id: string, i: number) => stages[i]!.players.find((p) => p.id === id)!;
-  return config.seats.map((seat) => {
-    const legs: Leg[] = [];
-    game.outcomes.forEach((outcome, i) => {
-      const raw = outcome.rawTotals[seat.id];
-      if (raw === undefined) return;
-      const before = totalAt(seat.id, i);
-      legs.push({
-        from: before.total,
-        raw,
-        to: totalAt(seat.id, i + 1).total,
-        burst: outcome.burst.includes(seat.id),
-        last: before.lastLife,
-      });
-    });
-    return {
-      name: seat.name,
-      start: Math.min(seat.joinedAt ?? 0, rounds.length),
-      legs,
-      out: !!game.players.find((p) => p.id === seat.id)?.out,
-      winner: seat.id === winnerId,
-    };
-  });
-}
+const T = { dial: 0.5, replay: 1.9, replayed: 8.4, collapse: 13.4, hush: 14.3, bloom: 15, scatter: 22, end: 23.6 };
 
 /** O tempo da partida acelera: a rodada `n` de `total` acontece neste instante. */
 const roundTime = (n: number, total: number) => {
   const p = n / total;
-  return T.replay + ((Math.sqrt(1 + 8 * p) - 1) / 2) * (T.collapse - T.replay - 0.2);
+  return T.replay + ((Math.sqrt(1 + 8 * p) - 1) / 2) * (T.replayed - T.replay);
 };
 const roundsAt = (t: number, total: number) => {
-  const u = span(t, T.replay, T.collapse - 0.2);
+  const u = span(t, T.replay, T.replayed);
   return ((u + u * u) / 2) * total;
 };
 
@@ -72,9 +29,8 @@ export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now })
   canvas.width = W * dpr;
   canvas.height = H * dpr;
 
-  const game = play(config, rounds);
   const N = rounds.length;
-  const lines = threads(config, rounds, game, winnerId);
+  const lines = matchLines(config, rounds, winnerId);
   const champion = lines.find((l) => l.winner)!;
   const cx = W / 2;
   const cy = H * 0.47;
@@ -91,22 +47,12 @@ export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now })
   // ---------- mostrador
   const angle = (n: number) => -Math.PI / 2 + (n / N) * TAU;
   const radius = (total: number) => R * (0.14 + 0.86 * Math.min(total / config.limit, 1.14));
-  /** Total do fio a `n` rodadas do começo. Quem estoura toca a borda e volta. */
-  function value(line: Thread, n: number): number {
-    const at = clamp(n - line.start, 0, line.legs.length);
-    const i = Math.min(Math.floor(at), line.legs.length - 1);
-    const leg = line.legs[i];
-    if (!leg) return 0;
-    const f = at - i;
-    if (!leg.burst || (line.out && i === line.legs.length - 1)) return mix(leg.from, leg.raw, easeInOut(f));
-    return f < 0.8 ? mix(leg.from, leg.raw, easeInOut(f / 0.8)) : mix(leg.raw, leg.to, easeOut((f - 0.8) / 0.2));
-  }
-  const point = (line: Thread, n: number): [number, number] => {
+  const point = (line: Line, n: number): [number, number] => {
     const a = angle(n);
-    const r = radius(value(line, n));
+    const r = radius(valueAt(line, n));
     return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
   };
-  const endOf = (line: Thread) => line.start + line.legs.length;
+  const endOf = (line: Line) => line.start + line.legs.length;
 
   function light(img: Sprite, x: number, y: number, size: number, alpha: number) {
     if (alpha <= 0.004 || size <= 0) return;
@@ -124,6 +70,18 @@ export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now })
       const fade = 1 - age / (life * (0.5 + noise(seed + i + 7) * 0.5));
       light(img, x + Math.cos(a) * v * slow, y + Math.sin(a) * v * slow + 90 * age * age, 5 + 9 * noise(seed + i + 3), fade);
     }
+  }
+
+  /** Partida refeita: o gráfico inteiro fica parado um tempo, para todo mundo ler. */
+  const still = (t: number) => span(t, T.replayed + 0.1, T.replayed + 0.8) * (1 - span(t, T.collapse - 0.5, T.collapse));
+  function drawChart(t: number) {
+    const k = still(t);
+    if (!k) return;
+    paintDial(c, lines, config, N, { cx, cy, R }, k);
+    const w = Math.min(W - 32, 560);
+    const top = cy + R * 1.12 + 44;
+    const rows = Math.ceil(lines.length / 2);
+    paintLegend(c, lines, { x: cx - w / 2, y: top, w, row: Math.min(30, (H - top - 12) / rows) }, k);
   }
 
   function drawDial(t: number) {
@@ -178,7 +136,7 @@ export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now })
       if (n < line.start || !line.legs.length) continue;
       const dead = line.out && n >= end;
       const age = dead ? t - roundTime(end, N) : 0;
-      const alpha = (dead ? 1 - span(age, 0, 1.1) : 1) * (line.winner ? 1 : 1 - fall);
+      const alpha = (dead ? 1 - span(age, 0, 1.1) : 1) * (line.winner ? 1 : 1 - fall) * (1 - still(t));
 
       if (alpha > 0) {
         const head = Math.min(n, end);
@@ -212,7 +170,7 @@ export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now })
         }
         if (!dead && !fall) {
           const [x, y] = point(line, head);
-          light(lights.white, x, y, 26, 0.9);
+          light(lights.white, x, y, 26, 0.9 * (1 - still(t)));
         }
       }
       line.legs.forEach((leg, i) => {
@@ -251,7 +209,7 @@ export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now })
     const right = Math.cos(angle(n)) < 0.25;
     c.textAlign = right ? 'left' : 'right';
     for (const p of labels) {
-      c.globalAlpha = (1 - span(p.age, 0.2, 1.1)) * span(t, T.replay - 0.2, T.replay + 0.3);
+      c.globalAlpha = (1 - span(p.age, 0.2, 1.1)) * span(t, T.replay - 0.2, T.replay + 0.3) * (1 - span(t, T.replayed, T.replayed + 0.4));
       c.fillStyle = p.age ? BUST : '#fff';
       c.fillText(p.l.name, p.x + (right ? 14 : -14), p.ly);
     }
@@ -392,6 +350,7 @@ export const sunflower: MakeFinale = (canvas, { config, rounds, winnerId, now })
     c.fillRect(0, 0, W, H);
     drawDial(t);
     drawThreads(t);
+    drawChart(t);
     drawBloom(t);
     c.globalAlpha = 1;
   }

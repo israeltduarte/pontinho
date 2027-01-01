@@ -1,10 +1,13 @@
 <script lang="ts">
+  import Chart from './Chart.svelte';
   import { match } from '../lib/match.svelte';
   import { resultImage, shareImage } from '../lib/result-image';
   import { titles } from '../lib/titles';
 
   const result = $derived(match.game.result);
   const awards = $derived(titles(match.config, match.rounds, match.game));
+
+  let charting = $state(false);
 
   // A imagem fica pronta antes do toque: alguns navegadores só compartilham na mesma hora.
   let image = $state.raw<File | null>(null);
@@ -40,13 +43,23 @@
   <div class="actions">
     {#if !match.watching}
       <button class="btn btn-main wide" onclick={() => match.restart()}>Novo jogo</button>
-      <button class="btn btn-quiet" onclick={() => match.undo()}>Corrigir rodada</button>
     {/if}
-    <button class={['btn btn-quiet', { wide: match.watching }]} disabled={!image} onclick={() => image && shareImage(image)}>
-      Enviar resultado
-    </button>
+    <button class="btn btn-quiet" onclick={() => (charting = true)}>Gráfico</button>
+    <button class="btn btn-quiet" disabled={!image} aria-label="Enviar resultado" onclick={() => image && shareImage(image)}>Enviar</button>
+    {#if !match.watching}
+      <button class="btn btn-quiet" aria-label="Corrigir rodada" onclick={() => match.undo()}>Corrigir</button>
+    {/if}
   </div>
 </section>
+
+{#if charting}
+  <Chart
+    config={match.config}
+    rounds={match.rounds}
+    when={match.endedAt ? new Date(match.endedAt) : new Date()}
+    onclose={() => (charting = false)}
+  />
+{/if}
 
 <style>
   .finish {
@@ -89,7 +102,7 @@
   }
   .actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
     gap: 8px;
     margin-top: 12px;
   }

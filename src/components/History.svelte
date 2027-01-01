@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Chart from './Chart.svelte';
   import { play } from '../lib/game';
   import { loadHistory, ranking, storeHistory, type PastMatch } from '../lib/history';
   import { match } from '../lib/match.svelte';
@@ -10,6 +11,7 @@
 
   let past = $state.raw(loadHistory());
   let asking = $state.raw<PastMatch | null>(null);
+  let charting = $state.raw<PastMatch | null>(null);
 
   // A partida que acabou e ainda está na tela também conta.
   const current: PastMatch | null = match.over
@@ -72,6 +74,7 @@
             <span>{day.format(new Date(m.savedAt))}, {m.rounds.length} {m.rounds.length === 1 ? 'rodada' : 'rodadas'}</span>
             <span>{names}</span>
           </div>
+          {#if asking !== m}<button class="chart" onclick={() => (charting = m)}>Gráfico</button>{/if}
           {#if m !== current}
             {#if asking === m}
               <button class="danger" onclick={() => remove(m)}>Apagar partida</button>
@@ -90,6 +93,10 @@
 
   <button class="btn btn-main" onclick={onclose}>Fechar</button>
 </dialog>
+
+{#if charting}
+  <Chart config={charting.config} rounds={charting.rounds} when={new Date(charting.savedAt)} onclose={() => (charting = null)} />
+{/if}
 
 <style>
   table {
@@ -174,6 +181,7 @@
     font: 650 20px/1.1 var(--display);
     color: var(--ink);
   }
+  .chart,
   .square,
   .danger {
     flex: none;
@@ -191,6 +199,12 @@
     stroke: var(--ink-soft);
     stroke-width: 2;
     stroke-linecap: round;
+  }
+  .chart {
+    padding: 0 12px;
+    font-size: 15px;
+    font-weight: 600;
+    background: #e3eeec;
   }
   .danger {
     padding: 0 12px;

@@ -162,6 +162,12 @@ class Match {
     this.#focusFirst();
   }
 
+  /** Passa a vez de dar as cartas; as próximas rodadas seguem a ordem da mesa a partir daqui. */
+  deal(id: string) {
+    if (this.over || this.watching || !this.alive.some((p) => p.id === id)) return;
+    this.config = { ...this.config, dealer: { id, round: this.rounds.length } };
+  }
+
   restart(played = this.config) {
     archive({ savedAt: this.endedAt ?? new Date().toISOString(), config: played, rounds: this.rounds });
     this.#setReveal(null);
