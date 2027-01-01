@@ -1,7 +1,7 @@
 <script lang="ts">
   import { match } from '../lib/match.svelte';
   import { facts } from '../lib/trivia';
-  import { EACH, drawFact, opensAlone, setOpensAlone } from '../lib/trivia-draw';
+  import { drawFact, opensAlone, setOpensAlone } from '../lib/trivia-draw';
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -9,13 +9,6 @@
   let alone = $state(opensAlone());
   const fact = $derived(facts[index]!);
   const another = () => (index = drawFact(facts.length));
-
-  // Troca sozinha; tocar em "Outra" dá o tempo inteiro para a nova.
-  $effect(() => {
-    void index;
-    const timer = setTimeout(another, EACH);
-    return () => clearTimeout(timer);
-  });
 
   // Quem assiste recebe rodadas novas com a curiosidade aberta: o placar tem preferência.
   const rounds = match.rounds.length;
@@ -30,6 +23,10 @@
   };
   /** Fechar pelo diálogo devolve o foco ao campo de pontos. */
   const shut = () => dialog.close();
+  /** A mesma curiosidade fica na tela até alguém tocar: qualquer lugar fecha, menos "Outra" e a opção. */
+  const touch = (e: MouseEvent) => {
+    if (!(e.target as Element).closest('button, label')) shut();
+  };
   /** Começar a digitar os pontos fecha e já conta o número. */
   function key(e: KeyboardEvent) {
     if (!/^\d$/.test(e.key) || match.watching || match.over) return;
@@ -44,7 +41,7 @@
   {@attach open}
   {onclose}
   onkeydown={key}
-  onclick={(e) => e.target === e.currentTarget && shut()}
+  onclick={touch}
   aria-labelledby="trivia-title"
 >
   <div class="inside">
@@ -57,7 +54,7 @@
     {/key}
     <label>
       <input type="checkbox" bind:checked={alone} onchange={() => setOpensAlone(alone)} />
-      Abrir sozinha quando a mesa fica parada
+      Abrir sozinhas quando a mesa fica parada
     </label>
     <div class="actions">
       <button class="btn btn-quiet" onclick={shut}>Fechar</button>

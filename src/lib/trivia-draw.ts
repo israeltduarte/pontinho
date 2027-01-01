@@ -1,8 +1,7 @@
 /** Sorteio e preferência das curiosidades. Fica à parte da lista, que só carrega quando alguém abre. */
 
-/** Tempo sem toque até abrir sozinha, e tempo de cada uma na tela. */
+/** Tempo sem toque até abrir sozinha. */
 export const IDLE = 60_000;
-export const EACH = 20_000;
 
 const KEY = 'pontinho:curiosidades';
 interface Saved {
