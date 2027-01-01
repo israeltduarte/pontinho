@@ -150,6 +150,7 @@
       </ul>
     </fieldset>
 
+    {#if dealers.length}
     <div class="rule">
       <label for="dealer">Dá as cartas agora</label>
       <select id="dealer" class="field" value={cleaned.dealer.id} onchange={(e) => (dealerId = e.currentTarget.value)}>
@@ -157,6 +158,7 @@
       </select>
       <p>Depois, segue a ordem dos jogadores.</p>
     </div>
+    {/if}
 
     <div class="rule">
       <label for="limit">Limite de pontos</label>
@@ -178,7 +180,7 @@
       <p>{bursts === 0 ? 'Quem estoura já sai.' : `Quem estoura pela ${bursts + 1}ª vez sai.`}</p>
     </div>
 
-    <p class={['note', { problem }]} role="status">
+    <p class={['note', { problem: problem && seats.length }]} role="status">
       {problem ?? (restarts ? 'Essa mudança encerra a partida atual e começa outra.' : joining)}
     </p>
     <div class="actions">

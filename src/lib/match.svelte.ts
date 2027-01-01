@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import { unlockAudio } from './audio';
 import { archive } from './history';
-import { correctRound, dealerAt, play, readRound, type Config, type Outcome, type Round, type Seat } from './game';
+import { correctRound, dealerAt, play, readRound, type Config, type Outcome, type Round } from './game';
 
 const STORAGE_KEY = 'pontinho:v1';
 /** Fila de estouros, em ms. Com muitos na mesma rodada, tudo encolhe para caber em QUEUE_MS. */
@@ -23,13 +23,11 @@ export interface Table {
   endedAt?: string;
 }
 
-const seat = (name: string): Seat => ({ id: newId(), name });
-
 /** randomUUID só existe em HTTPS; o app também é aberto pelo IP da rede local. */
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 const defaults = (): Table => ({
-  config: { seats: ['Israel', 'Gabrielle', 'Clarissa', 'Bernardo'].map(seat), limit: 100, bursts: 1 },
+  config: { seats: [], limit: 100, bursts: 1 },
   rounds: [],
   draft: {},
 });
@@ -187,6 +185,7 @@ class Match {
     this.config = { ...next, seats: next.seats.map((s) => (known.has(s.id) || !joinedAt ? s : { ...s, joinedAt })) };
     this.#setReveal(null);
     if (restart) this.restart(played);
+    else if (!this.alive.some((p) => p.id === this.activeId)) this.#focusFirst();
   }
 
   table = (): Table => ({

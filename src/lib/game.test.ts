@@ -228,3 +228,13 @@ it('joga igual ao app antigo em 20 mil partidas aleatórias', () => {
   }
   expect(wins).toBeGreaterThan(15000);
 }, 60000);
+
+describe('mesa sem jogadores', () => {
+  const empty = { seats: [], limit: 100, bursts: 1 };
+  it('não fecha rodada nem indica quem dá as cartas', () => {
+    const game = play(empty, []);
+    expect(game.result.kind).toBe('playing');
+    expect(readRound(game.players, {})).toBeNull();
+    expect(dealerAt(empty, game)).toBe('');
+  });
+});

@@ -20,6 +20,8 @@
   let correcting = $state<number | null>(null);
   const close = () => (dialog = null);
   const started = $derived(match.rounds.length > 0);
+  /** Aparelho novo: ainda não há jogadores. */
+  const empty = $derived(!match.config.seats.length);
 
   const watching = !!viewer.id;
   /** Quem assiste não vê nada até a mesa chegar, para não confundir com o próprio placar. */
@@ -92,7 +94,7 @@
 {:else}
 <div class="app">
   <header>
-    <h1>{match.finished ? 'Fim de jogo' : `Rodada ${match.rounds.length + (match.over ? 0 : 1)}`}</h1>
+    <h1>{empty ? 'Pontinho' : match.finished ? 'Fim de jogo' : `Rodada ${match.rounds.length + (match.over ? 0 : 1)}`}</h1>
     {#if watching}
       <a href="/">Meu placar</a>
     {:else}
@@ -118,6 +120,12 @@
     </div>
   </header>
 
+  {#if empty}
+    <div class="empty">
+      <h2>Quem vai jogar?</h2>
+      {#if !watching}<button class="btn btn-main" onclick={() => (dialog = 'settings')}>Adicionar jogadores</button>{/if}
+    </div>
+  {:else}
   <main>
     <ul class="lanes" bind:this={lanes} aria-label="Jogadores">
       {#each match.game.players as player (player.id)}
@@ -131,6 +139,7 @@
     <div class="dock">
       {#if match.finished}<Finish />{:else}<Keypad />{/if}
     </div>
+  {/if}
   {/if}
 </div>
 {/if}
@@ -207,6 +216,24 @@
     padding: 24px;
     text-align: center;
     color: var(--on-table);
+  }
+  .empty {
+    display: grid;
+    grid-row: 2 / -1;
+    grid-column: 1 / -1;
+    place-content: center;
+    gap: 18px;
+    padding: 24px;
+    text-align: center;
+    color: var(--on-table);
+  }
+  .empty h2 {
+    font: 700 32px/1.1 var(--display);
+  }
+  .empty .btn {
+    color: var(--table-deep);
+    background: var(--card);
+    padding-inline: 28px;
   }
   .notice h1 {
     white-space: normal;

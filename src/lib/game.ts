@@ -114,6 +114,7 @@ function applyRound(game: Game, round: Round, max: number): void {
  */
 export function readRound(players: Player[], draft: Record<string, string>): Round | null {
   const alive = players.filter((p) => !p.out);
+  if (!alive.length) return null;
   const blank = alive.filter((p) => !draft[p.id]);
   const othersScored = alive.every((p) => !draft[p.id] || Number(draft[p.id]) > 0);
   const canInfer = blank.length === 1 && alive.length > 1 && othersScored;
@@ -166,6 +167,7 @@ export function correctRound(config: Config, rounds: Round[], index: number, fix
 /** Quem dá as cartas na rodada `round`: anda uma cadeira por rodada e pula quem já saiu. */
 export function dealerAt(config: Config, game: Game, round = game.outcomes.length): string {
   const order = config.seats.map((s) => s.id);
+  if (!order.length) return '';
   const anchor = config.dealer && order.includes(config.dealer.id) ? config.dealer : { id: order[0]!, round: 0 };
   const over = game.result.kind !== 'playing';
   /** Depois da rodada `i`; no fim da partida todos voltam a contar, porque a próxima mão é de um jogo novo. */
