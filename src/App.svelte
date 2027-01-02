@@ -65,6 +65,10 @@
     return () => clearTimeout(timer);
   });
 
+  const openTrivia = () => {
+    idle = false;
+    dialog = 'trivia';
+  };
 
   const dealer = $derived(match.game.players.find((p) => p.id === match.dealerId));
 
@@ -137,10 +141,7 @@
       <p class="dealer">
         {#if dealer && !match.over}<b><DealerSeal /></b><span>{dealer.name}</span> <i>dá as cartas</i>{/if}
       </p>
-      <button class="bulb" aria-label="Curiosidades" title="Curiosidades" onclick={() => {
-          idle = false;
-          dialog = 'trivia';
-        }}>
+      <button class="bulb" aria-label="Curiosidades" title="Curiosidades" onclick={openTrivia}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M9 18h6M10 21h4M8.5 15c0-2-2.5-3-2.5-6.2a6 6 0 0 1 12 0c0 3.2-2.5 4.2-2.5 6.2z" />
         </svg>

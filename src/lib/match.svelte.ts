@@ -168,6 +168,19 @@ class Match {
     this.config = { ...this.config, dealer: { id, round: this.rounds.length } };
   }
 
+  /** Muda a cadeira de um jogador. Quem dá as cartas agora continua dando. */
+  move(id: string, to: number) {
+    if (this.over || this.watching) return;
+    const seats = [...this.config.seats];
+    const from = seats.findIndex((s) => s.id === id);
+    if (from < 0 || from === to) return;
+    const dealer = { id: this.dealerId, round: this.rounds.length };
+    seats.splice(to, 0, ...seats.splice(from, 1));
+    // A carta muda de lugar na página, e a queda de quem acabou de sair tocaria de novo.
+    this.fallen = [];
+    this.config = { ...this.config, seats, dealer };
+  }
+
   restart(played = this.config) {
     archive({ savedAt: this.endedAt ?? new Date().toISOString(), config: played, rounds: this.rounds });
     this.#setReveal(null);

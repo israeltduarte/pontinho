@@ -10,9 +10,14 @@
 
   /** Jogador embaixo do selo que está sendo arrastado. */
   let target = $state<string | null>(null);
+
+  /** Carta sendo levada para outra cadeira. A ordem só muda ao soltar; até lá, tudo é deslocamento visual. */
+  let sort = $state<{ id: string; from: number; to: number; y: number; dy: number; pitch: number; settling: boolean } | null>(null);
+  const SETTLE = 220;
 </script>
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
   import { escape, maxSafe, type Player } from '../lib/game';
@@ -56,12 +61,15 @@
     drag.dy = e.clientY - drag.y;
     if (Math.hypot(drag.dx, drag.dy) > 6) dragged = true;
     if (!dragged) return;
-    const id = document
-      .elementsFromPoint(e.clientX, e.clientY)
-      .filter((el) => !el.closest('.seal'))
-      .map((el) => el.closest<HTMLElement>('.lane')?.dataset.id)
-      .find(Boolean);
-    target = id && match.alive.some((p) => p.id === id) ? id : null;
+    // Vale a linha na altura do dedo, mesmo no vão entre duas ou um pouco para fora.
+    const far = (el: HTMLElement) => {
+      const box = el.getBoundingClientRect();
+      return Math.max(box.top - e.clientY, e.clientY - box.bottom, 0);
+    };
+    const lanes = [...lane.parentElement!.querySelectorAll<HTMLElement>('.lane')];
+    const nearest = lanes.sort((a, b) => far(a) - far(b))[0]!;
+    const id = nearest.dataset.id!;
+    target = far(nearest) < 24 && match.alive.some((p) => p.id === id) ? id : null;
   }
   function drop() {
     if (!drag?.held) return;
@@ -75,6 +83,58 @@
     target = null;
     drag = null;
   }
+
+  /** Com o mouse, a carta inteira arrasta; com o dedo, só a alça, para a lista continuar rolando. */
+  const movable = $derived(!match.over && !match.watching && !match.reveal);
+  let lane: HTMLLIElement;
+  let sorted = false;
+  let start: number | null = null;
+  function lift(e: PointerEvent) {
+    sorted = false;
+    const handle = (e.target as Element).closest('.grip');
+    if (!movable || sort || e.button || (e.pointerType !== 'mouse' && !handle)) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    start = e.clientY;
+  }
+  function carry(e: PointerEvent) {
+    if (start === null) return;
+    const dy = e.clientY - start;
+    if (!sort) {
+      if (Math.abs(dy) < 6) return;
+      const from = match.config.seats.findIndex((s) => s.id === player.id);
+      const near = (lane.nextElementSibling ?? lane.previousElementSibling) as HTMLElement;
+      sorted = true;
+      sort = { id: player.id, from, to: from, y: start, dy, pitch: Math.abs(near.offsetTop - lane.offsetTop), settling: false };
+    }
+    const last = match.config.seats.length - 1;
+    sort.dy = Math.max(-sort.from * sort.pitch, Math.min((last - sort.from) * sort.pitch, dy));
+    sort.to = sort.from + Math.round(sort.dy / sort.pitch);
+  }
+  function settle(keep: boolean) {
+    start = null;
+    if (!sort || sort.settling) return;
+    if (!keep) sort.to = sort.from;
+    sort.dy = (sort.to - sort.from) * sort.pitch;
+    sort.settling = true;
+    setTimeout(async () => {
+      const { id, to } = sort!;
+      const focused = document.activeElement as HTMLElement | null;
+      sort = null;
+      match.move(id, to);
+      // Trocar a linha de lugar na página tira o foco do campo.
+      await tick();
+      if (focused !== document.activeElement) focused?.focus({ preventScroll: true });
+    }, prefersReducedMotion.current ? 0 : SETTLE);
+  }
+  const lifted = $derived(sort?.id === player.id);
+  const shift = $derived.by(() => {
+    if (!sort) return null;
+    if (lifted) return sort.dy;
+    const i = match.config.seats.findIndex((s) => s.id === player.id);
+    if (i > sort.from && i <= sort.to) return -sort.pitch;
+    if (i < sort.from && i >= sort.to) return sort.pitch;
+    return 0;
+  });
 
   const counter = Tween.of(() => total, {
     duration: () => (prefersReducedMotion.current ? 0 : 650),
@@ -98,12 +158,27 @@
 </script>
 
 <li
-  class={['lane', { last: player.lastLife, out, bursting, active, winner, slam, done: match.finished, aimed: target === player.id && !dealing }]}
+  bind:this={lane}
+  style:translate={shift === null ? null : `0 ${shift}px`}
+  class={['lane', { lifted, sliding: sort && (!lifted || sort.settling), movable, last: player.lastLife, out, bursting, active, winner, slam, done: match.finished, aimed: target === player.id && !dealing }]}
   data-id={player.id}
   style:--force={bursting ? force : null}
 >
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (atalho de toque; o campo ao lado é o controle) -->
-  <div class="track" onclick={() => !locked && match.activate(player.id)}>
+  <div
+    class="track"
+    onclick={() => !sorted && !locked && match.activate(player.id)}
+    onmousedown={(e) => e.preventDefault()}
+    onpointerdown={lift}
+    onpointermove={carry}
+    onpointerup={() => settle(true)}
+    onpointercancel={() => settle(false)}
+  >
+    {#if movable}
+      <span class="grip" title="Arraste para mudar a ordem">
+        <svg viewBox="0 0 8 20" aria-hidden="true"><path d="M1.5 3h0M6.5 3h0M1.5 10h0M6.5 10h0M1.5 17h0M6.5 17h0" /></svg>
+      </span>
+    {/if}
     <div class={['fill preview', { danger: next > max }]} style:transform="scaleX({share(next)})"></div>
     <div class="fill" style:transform="scaleX({winner ? 1 : share(total)})"></div>
 
@@ -161,6 +236,8 @@
       style:translate={drag ? `${drag.dx}px ${drag.dy}px` : null}
       in:receive={{ key: 'seal' }}
       out:send={{ key: 'seal' }}
+      onintrostart={() => (drag = null)}
+      onoutroend={() => (drag = null)}
       onpointerdown={grab}
       onpointermove={move}
       onpointerup={drop}
@@ -183,6 +260,42 @@
     min-height: 72px;
     flex: 1 1 72px;
     max-height: 112px;
+  }
+  .sliding {
+    transition: translate 220ms var(--glide);
+  }
+  .lifted {
+    z-index: 3;
+  }
+  .lifted .track {
+    box-shadow: 0 10px 24px rgb(3 32 29 / 0.5);
+  }
+  .movable .track {
+    padding-left: 24px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .grip {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: grid;
+    align-items: center;
+    width: 40px;
+    padding-left: 9px;
+    cursor: grab;
+    touch-action: none;
+    -webkit-touch-callout: none;
+  }
+  .lifted .grip {
+    cursor: grabbing;
+  }
+  .grip svg {
+    width: 8px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    opacity: 0.45;
   }
   .last {
     --tone: var(--last);
@@ -482,6 +595,12 @@
     .track {
       padding: 12px 24px;
       border-radius: 16px;
+    }
+    .movable .track {
+      padding-left: 36px;
+    }
+    .grip {
+      padding-left: 15px;
     }
     .slot {
       border-radius: 16px;

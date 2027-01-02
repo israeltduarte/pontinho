@@ -9,8 +9,10 @@ beforeEach(() => {
 
 it('tem pelo menos 300, sem repetidas e curtas o bastante para a tela', () => {
   expect(facts.length).toBeGreaterThanOrEqual(300);
-  expect(new Set(facts).size).toBe(facts.length);
-  expect(facts.filter((f) => f.length > 160)).toEqual([]);
+  expect(new Set(facts.map((f) => f.text)).size).toBe(facts.length);
+  expect(facts.filter((f) => f.text.length > 160)).toEqual([]);
+  // A explicação aberta precisa caber na tela de um celular pequeno.
+  expect(facts.filter((f) => f.more.length < 40 || f.more.length > 260)).toEqual([]);
 });
 
 it('mostra todas antes de repetir', () => {

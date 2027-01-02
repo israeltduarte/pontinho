@@ -3,11 +3,18 @@
   import { facts } from '../lib/trivia';
   import { drawFact } from '../lib/trivia-draw';
 
-  /** `idle`: abriu sozinha, e mexer o cursor já fecha. Aberta pela lâmpada, espera um toque. */
+  /** `idle`: abriu sozinha, e mexer o cursor fecha. Aberta pela lâmpada, espera um toque. */
   let { idle, onclose }: { idle: boolean; onclose: () => void } = $props();
 
   let index = $state(drawFact(facts.length));
-  const another = () => (index = drawFact(facts.length));
+  const fact = $derived(facts[index]!);
+  /** Com a explicação aberta, mexer o cursor não fecha mais: dá tempo de ler. */
+  let deep = $state(false);
+  const another = () => {
+    deep = false;
+    index = drawFact(facts.length);
+  };
+  const search = $derived(`https://www.google.com/search?q=${encodeURIComponent(fact.text)}`);
 
   // Quem assiste recebe rodadas novas com a curiosidade aberta: o placar tem preferência.
   const rounds = match.rounds.length;
@@ -24,14 +31,26 @@
   const shut = () => dialog.close();
   /** A mesma curiosidade fica na tela até alguém tocar: qualquer lugar fecha, menos "Outra". */
   const touch = (e: MouseEvent) => {
-    if (!(e.target as Element).closest('button')) shut();
+    if (!(e.target as Element).closest('button, a')) shut();
   };
-  /** O navegador avisa a posição do cursor mesmo parado; só conta se ele andou de verdade. */
+  /** Mexer o cursor fecha, mas dá tempo de chegar aos botões: dentro da faixa, ela espera. */
+  const REACH = 900;
   let from: { x: number; y: number } | null = null;
+  let inside = false;
+  let late = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(timer));
   function move(e: PointerEvent) {
-    if (!idle || e.pointerType !== 'mouse') return;
+    if (!idle || deep || e.pointerType !== 'mouse') return;
+    // O navegador avisa a posição do cursor mesmo parado; só conta se ele andou de verdade.
     from ??= { x: e.screenX, y: e.screenY };
-    if (Math.hypot(e.screenX - from.x, e.screenY - from.y) > 6) shut();
+    if (Math.hypot(e.screenX - from.x, e.screenY - from.y) <= 6) return;
+    inside = !!(e.target as Element).closest?.('.inside');
+    if (late && !inside) return shut();
+    timer ??= setTimeout(() => {
+      late = true;
+      if (!inside && !deep) shut();
+    }, REACH);
   }
   /** Começar a digitar os pontos fecha e já conta o número. */
   function key(e: KeyboardEvent) {
@@ -42,72 +61,82 @@
   }
 </script>
 
-<svelte:window onpointermove={move} onwheel={() => idle && shut()} />
+<svelte:window onkeydown={key} onpointermove={move} onwheel={() => idle && !deep && shut()} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Esc faz o mesmo) -->
-<dialog {@attach open} {onclose} onkeydown={key} onclick={touch} aria-label="Curiosidade">
+<dialog {@attach open} {onclose} onclick={touch} aria-label="Curiosidade">
   <div class="inside">
-    {#key index}<p class="text" aria-live="polite">{facts[index]}</p>{/key}
-    <button onclick={another}>Outra</button>
+    {#key index}<p class="text" aria-live="polite">{fact.text}</p>{/key}
+    {#if deep}<p class="more" aria-live="polite">{fact.more}</p>{/if}
+    <div class="actions">
+      {#if deep}
+        <a href={search} target="_blank" rel="noopener noreferrer">Pesquisar</a>
+      {:else}
+        <button onclick={() => (deep = true)}>Saiba mais</button>
+      {/if}
+      <button onclick={another}>Outra</button>
+    </div>
   </div>
 </dialog>
 
 <style>
-  /* Faixa de ponta a ponta, presa embaixo: o placar continua à vista. */
+  /* Faixa de sombra de ponta a ponta, presa embaixo: o placar continua à vista. */
   dialog {
     width: 100vw;
     max-width: none;
-    margin: auto 0 clamp(40px, 9dvh, 88px);
+    max-height: 100dvh;
+    margin: auto 0 0;
     padding: 0;
     border-radius: 0;
-    box-shadow:
-      0 0 10px rgb(3 32 29 / 0.35),
-      0 8px 56px rgb(3 32 29 / 0.7);
+    color: var(--on-table);
+    background: linear-gradient(transparent, rgb(2 20 18 / 0.9) 64px, rgb(2 20 18 / 0.94));
   }
   dialog[open] {
-    animation: unroll 520ms var(--glide);
+    animation: appear 500ms ease-out;
   }
   dialog::backdrop {
     background: none;
   }
   .inside {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 32px;
-    max-width: 1100px;
+    max-width: 920px;
     margin: 0 auto;
-    padding: 26px 24px;
+    padding: 76px 24px calc(18px + env(safe-area-inset-bottom));
+    text-align: center;
   }
   .text {
-    font: 650 clamp(24px, 3.2vw, 36px)/1.2 var(--display);
+    font: 650 clamp(25px, 3.2vw, 38px)/1.18 var(--display);
+    text-wrap: balance;
+    animation: appear 360ms ease-out;
+  }
+  .more {
+    max-width: 62ch;
+    margin: 14px auto 0;
+    font-size: clamp(17px, 1.6vw, 20px);
+    line-height: 1.45;
     text-wrap: pretty;
     animation: appear 360ms ease-out;
   }
-  button {
-    flex: none;
+  .actions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  button,
+  a {
+    align-content: center;
+    min-width: 116px;
     min-height: 44px;
-    margin-right: -12px;
-    padding: 0 12px;
+    padding: 0 14px;
     border-radius: 10px;
     font-size: 17px;
     font-weight: 650;
-    color: var(--table);
+    color: var(--calm);
+    text-decoration: none;
   }
-  @media (max-width: 599px) {
-    .inside {
-      flex-direction: column;
-      align-items: stretch;
-      padding: 22px 20px 10px;
-    }
-    button {
-      align-self: end;
-    }
-  }
-  @keyframes unroll {
-    from {
-      transform: translateX(-100%);
-    }
+  button:hover,
+  a:hover {
+    background: rgb(255 255 255 / 0.1);
   }
   @keyframes appear {
     from {
