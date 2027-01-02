@@ -95,12 +95,28 @@
     onclose();
   }
 
+  let dialog: HTMLDialogElement;
   const open = (node: HTMLDialogElement) => {
+    dialog = node;
     node.showModal();
+  };
+
+  /** Clicar fora fecha sem salvar. O toque precisa começar fora: selecionar um nome e soltar lá não conta. */
+  let fromOutside = false;
+  const outside = (e: MouseEvent) => {
+    const box = dialog.getBoundingClientRect();
+    return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
   };
 </script>
 
-<dialog {@attach open} {onclose} aria-labelledby="settings-title">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Esc e Cancelar fazem o mesmo) -->
+<dialog
+  {@attach open}
+  {onclose}
+  onpointerdown={(e) => (fromOutside = e.target === dialog && outside(e))}
+  onclick={(e) => fromOutside && e.target === dialog && outside(e) && dialog.close()}
+  aria-labelledby="settings-title"
+>
   <form onsubmit={save}>
     <h2 id="settings-title">Ajustes</h2>
 

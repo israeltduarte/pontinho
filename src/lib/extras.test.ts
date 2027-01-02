@@ -48,8 +48,8 @@ describe('ranking', () => {
   const bWins = saved(config(['Ana', 'Beto']), [r(120, 0)]);
   it('soma vitórias, estouros e a maior sequência', () => {
     const [first, second] = ranking([aWins, aWins, bWins, aWins]);
-    expect(first).toEqual({ name: 'Ana', played: 4, wins: 3, bursts: 1, streak: 2 });
-    expect(second).toEqual({ name: 'Beto', played: 4, wins: 1, bursts: 3, streak: 1 });
+    expect(first).toEqual({ name: 'Ana', played: 4, wins: 3, bursts: 1, streak: 2, nicknames: [] });
+    expect(second).toEqual({ name: 'Beto', played: 4, wins: 1, bursts: 3, streak: 1, nicknames: [] });
   });
   it('junta a mesma pessoa por nome e ignora partida sem fim', () => {
     const other = saved(config(['ana ', 'Caio']), [r(0, 120)]);

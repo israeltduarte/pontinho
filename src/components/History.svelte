@@ -1,7 +1,18 @@
 <script lang="ts">
   import Chart from './Chart.svelte';
   import { play } from '../lib/game';
-  import { loadHistory, ranking, storeHistory, type PastMatch } from '../lib/history';
+  import {
+    loadAliases,
+    loadHistory,
+    mergeNames,
+    playedTogether,
+    ranking,
+    splitName,
+    storeAliases,
+    storeHistory,
+    type Aliases,
+    type PastMatch,
+  } from '../lib/history';
   import { match } from '../lib/match.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -18,7 +29,25 @@
     ? { savedAt: match.endedAt ?? new Date().toISOString(), config: match.config, rounds: match.rounds }
     : null;
   const all = $derived(current ? [...past, current] : past);
-  const ranks = $derived(ranking(all));
+  let aliases = $state.raw(loadAliases());
+  const ranks = $derived(ranking(all, aliases));
+
+  /** Nomes marcados para juntar; null fora desse modo. */
+  let picked = $state.raw<string[] | null>(null);
+  let keep = $state('');
+  const clash = $derived(picked && playedTogether(all, picked, aliases));
+  const list = new Intl.ListFormat('pt-BR');
+  function pick(name: string) {
+    picked = picked!.includes(name) ? picked!.filter((n) => n !== name) : [...picked!, name];
+    // Sugere o nome mais usado.
+    const played = (n: string) => ranks.find((r) => r.name === n)?.played ?? 0;
+    keep = picked.reduce((best, n) => (played(n) > played(best) ? n : best), picked[0] ?? '');
+  }
+  function change(next: Aliases) {
+    aliases = next;
+    storeAliases(next);
+    picked = null;
+  }
   const games = $derived(
     all
       .map((m) => {
@@ -41,7 +70,7 @@
   <h2 id="history-title">Histórico</h2>
 
   {#if ranks.length}
-    <table>
+    <table class={{ picking: picked }}>
       <thead>
         <tr>
           <th scope="col">Jogador</th>
@@ -53,7 +82,21 @@
       <tbody>
         {#each ranks as r (r.name)}
           <tr>
-            <th scope="row">{r.name}{#if r.streak > 1}<span>{r.streak} vitórias seguidas</span>{/if}</th>
+            <th scope="row">
+              {#if picked}
+                <label>
+                  <input type="checkbox" checked={picked.includes(r.name)} onchange={() => pick(r.name)} />
+                  <b>{r.name}</b>
+                </label>
+              {:else}
+                {r.name}
+              {/if}
+              {#if r.nicknames.length}<span>Também {list.format(r.nicknames)}</span>{/if}
+              {#if r.streak > 1 && !picked}<span>{r.streak} vitórias seguidas</span>{/if}
+              {#if picked && r.nicknames.length}
+                <button class="split" onclick={() => change(splitName(aliases, r.name))}>Separar</button>
+              {/if}
+            </th>
             <td class="wins">{r.wins}</td>
             <td>{r.played}</td>
             <td>{r.bursts}</td>
@@ -61,7 +104,35 @@
         {/each}
       </tbody>
     </table>
-    <p class="note">O ranking junta as partidas pelo nome do jogador.</p>
+    {#if picked}
+      <div class="merge">
+        {#if clash}
+          <p role="alert">{clash[0]} e {clash[1]} já jogaram a mesma partida. Não podem ser a mesma pessoa.</p>
+        {:else if picked.length > 1}
+          <fieldset>
+            <legend>Qual nome fica?</legend>
+            {#each picked as name (name)}
+              <label><input type="radio" name="keep" value={name} bind:group={keep} /> {name}</label>
+            {/each}
+          </fieldset>
+        {:else}
+          <p>Marque os nomes que são da mesma pessoa.</p>
+        {/if}
+        <div class="actions">
+          <button class="btn btn-quiet" onclick={() => (picked = null)}>Cancelar</button>
+          <button
+            class="btn btn-main"
+            disabled={picked.length < 2 || !!clash}
+            onclick={() => change(mergeNames(aliases, picked!, keep))}>Juntar</button
+          >
+        </div>
+      </div>
+    {:else}
+      <p class="note">O ranking junta as partidas pelo nome do jogador.</p>
+      {#if ranks.length > 1 || ranks[0]?.nicknames.length}
+        <button class="chart" onclick={() => (picked = [])}>Juntar apelidos</button>
+      {/if}
+    {/if}
   {/if}
 
   {#if games.length}
@@ -115,10 +186,8 @@
     width: 99%;
     max-width: 0;
     padding-left: 0;
-    overflow: hidden;
+    overflow-wrap: anywhere;
     text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   tbody tr {
     border-top: 1px solid #d5e4e1;
@@ -126,17 +195,82 @@
   tbody th,
   td {
     height: 42px;
+    padding-block: 7px;
     font: 600 20px/1.2 var(--display);
   }
   th span {
     display: block;
-    overflow: hidden;
-    font: 500 13px/1.2 var(--ui);
-    text-overflow: ellipsis;
+    margin-top: 2px;
+    font: 500 13px/1.3 var(--ui);
     color: var(--ink-soft);
   }
   td {
     text-align: center;
+  }
+  th label,
+  .merge label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+  }
+  th b {
+    font-weight: inherit;
+  }
+  input {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin: 0 0 0 3px;
+    accent-color: var(--table);
+  }
+  /* Celular estreito: durante a escolha, o espaço é dos nomes. */
+  @media (max-width: 359px) {
+    .picking :is(th, td):nth-child(4) {
+      display: none;
+    }
+  }
+  .split {
+    min-height: 44px;
+    font: 600 15px/1 var(--ui);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .merge {
+    margin-top: 12px;
+    padding: 14px 16px 16px;
+    border-radius: 12px;
+    font-size: 16px;
+    line-height: 1.4;
+    background: #eef5f4;
+  }
+  fieldset {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    padding: 0;
+    font-weight: 650;
+  }
+  .merge label {
+    overflow-wrap: anywhere;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .actions .btn {
+    margin: 0;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .note + .chart {
+    margin-top: 10px;
   }
   .wins {
     font-size: 26px;
