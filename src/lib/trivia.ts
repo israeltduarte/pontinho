@@ -416,8 +416,4 @@ const THEMES: [theme: string, facts: string[]][] = [
   ]],
 ];
 
-export interface Fact {
-  theme: string;
-  text: string;
-}
-export const facts: Fact[] = THEMES.flatMap(([theme, list]) => list.map((text) => ({ theme, text })));
+export const facts: string[] = THEMES.flatMap(([, list]) => list);

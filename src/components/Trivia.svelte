@@ -1,14 +1,12 @@
 <script lang="ts">
   import { match } from '../lib/match.svelte';
   import { facts } from '../lib/trivia';
-  import { drawFact, opensAlone, setOpensAlone } from '../lib/trivia-draw';
+  import { drawFact } from '../lib/trivia-draw';
 
   /** `idle`: abriu sozinha, e mexer o cursor já fecha. Aberta pela lâmpada, espera um toque. */
   let { idle, onclose }: { idle: boolean; onclose: () => void } = $props();
 
   let index = $state(drawFact(facts.length));
-  let alone = $state(opensAlone());
-  const fact = $derived(facts[index]!);
   const another = () => (index = drawFact(facts.length));
 
   // Quem assiste recebe rodadas novas com a curiosidade aberta: o placar tem preferência.
@@ -24,9 +22,9 @@
   };
   /** Fechar pelo diálogo devolve o foco ao campo de pontos. */
   const shut = () => dialog.close();
-  /** A mesma curiosidade fica na tela até alguém tocar: qualquer lugar fecha, menos "Outra" e a opção. */
+  /** A mesma curiosidade fica na tela até alguém tocar: qualquer lugar fecha, menos "Outra". */
   const touch = (e: MouseEvent) => {
-    if (!(e.target as Element).closest('button, label')) shut();
+    if (!(e.target as Element).closest('button')) shut();
   };
   /** O navegador avisa a posição do cursor mesmo parado; só conta se ele andou de verdade. */
   let from: { x: number; y: number } | null = null;
@@ -46,77 +44,74 @@
 
 <svelte:window onpointermove={move} onwheel={() => idle && shut()} />
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Esc e Fechar fazem o mesmo) -->
-<dialog
-  {@attach open}
-  {onclose}
-  onkeydown={key}
-  onclick={touch}
-  aria-labelledby="trivia-title"
->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Esc faz o mesmo) -->
+<dialog {@attach open} {onclose} onkeydown={key} onclick={touch} aria-label="Curiosidade">
   <div class="inside">
-    <h2 id="trivia-title">Curiosidades</h2>
-    {#key index}
-      <div class="fact" aria-live="polite">
-        <p class="theme">{fact.theme}</p>
-        <p class="text">{fact.text}</p>
-      </div>
-    {/key}
-    <label>
-      <input type="checkbox" bind:checked={alone} onchange={() => setOpensAlone(alone)} />
-      Abrir sozinhas quando a mesa fica parada
-    </label>
-    <div class="actions">
-      <button class="btn btn-quiet" onclick={shut}>Fechar</button>
-      <button class="btn btn-main" onclick={another}>Outra</button>
-    </div>
+    {#key index}<p class="text" aria-live="polite">{facts[index]}</p>{/key}
+    <button onclick={another}>Outra</button>
   </div>
 </dialog>
 
 <style>
-  /* O toque fora da caixa chega ao próprio diálogo: por isso, a margem fica dentro. */
+  /* Faixa de ponta a ponta, presa embaixo: o placar continua à vista. */
   dialog {
-    width: min(520px, 100vw - 24px);
+    width: 100vw;
+    max-width: none;
+    margin: auto 0 clamp(40px, 9dvh, 88px);
     padding: 0;
+    border-radius: 0;
+    box-shadow:
+      0 0 10px rgb(3 32 29 / 0.35),
+      0 8px 56px rgb(3 32 29 / 0.7);
+  }
+  dialog[open] {
+    animation: unroll 520ms var(--glide);
+  }
+  dialog::backdrop {
+    background: none;
   }
   .inside {
-    padding: 24px;
-  }
-  .fact {
-    display: grid;
-    align-content: center;
-    gap: 10px;
-    /* Altura fixa: os botões não pulam de uma para a outra. */
-    min-height: 252px;
-    animation: deal 420ms var(--glide);
-  }
-  .theme {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--card-back);
-  }
-  .text {
-    font: 650 clamp(25px, 7vw, 32px)/1.2 var(--display);
-    text-wrap: pretty;
-  }
-  label {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    font-size: 15px;
-    color: var(--ink-soft);
+    justify-content: space-between;
+    gap: 12px 32px;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 26px 24px;
   }
-  input {
+  .text {
+    font: 650 clamp(24px, 3.2vw, 36px)/1.2 var(--display);
+    text-wrap: pretty;
+    animation: appear 360ms ease-out;
+  }
+  button {
     flex: none;
-    width: 20px;
-    height: 20px;
-    accent-color: var(--table);
+    min-height: 44px;
+    margin-right: -12px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 17px;
+    font-weight: 650;
+    color: var(--table);
   }
-  .actions {
-    display: grid;
-    grid-template-columns: 1fr 1.6fr;
-    gap: 8px;
-    margin-top: 8px;
+  @media (max-width: 599px) {
+    .inside {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 22px 20px 10px;
+    }
+    button {
+      align-self: end;
+    }
+  }
+  @keyframes unroll {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
   }
 </style>

@@ -367,6 +367,10 @@
   }
 
   @media (max-width: 359px) {
+    /* O nome inteiro vale mais: o selo já diz o resto. */
+    .dealer i {
+      display: none;
+    }
     header {
       padding-left: 12px;
     }
