@@ -1,7 +1,6 @@
 <script lang="ts">
   import { highestTotal } from '../lib/game';
   import { match, newId } from '../lib/match.svelte';
-  import { opensAlone, setOpensAlone } from '../lib/trivia-draw';
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -9,7 +8,6 @@
   let seats = $state(match.config.seats.map((s) => ({ ...s })));
   let limit = $state<number | null>(match.config.limit);
   let bursts = $state(match.config.bursts);
-  let trivia = $state(opensAlone());
   let newName = $state('');
   let dealerId = $state(match.dealerId);
 
@@ -94,7 +92,6 @@
     add();
     if (problem) return;
     match.configure($state.snapshot(cleaned));
-    setOpensAlone(trivia);
     onclose();
   }
 
@@ -181,12 +178,6 @@
         </button>
       </div>
       <p>{bursts === 0 ? 'Quem estoura já sai.' : `Quem estoura pela ${bursts + 1}ª vez sai.`}</p>
-    </div>
-
-    <div class="rule">
-      <label for="trivia">Curiosidades</label>
-      <input id="trivia" class="check" type="checkbox" bind:checked={trivia} />
-      <p>{trivia ? 'Abrem sozinhas após um minuto sem toque.' : 'Só abrem pela lâmpada, no topo.'}</p>
     </div>
 
     <p class={['note', { problem: problem && seats.length }]} role="status">
@@ -308,12 +299,6 @@
     width: 140px;
     text-align: center;
     font-weight: 650;
-  }
-  .check {
-    width: 28px;
-    height: 28px;
-    margin: 8px;
-    accent-color: var(--table);
   }
   .stepper {
     display: flex;
