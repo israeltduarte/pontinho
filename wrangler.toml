@@ -1,0 +1,9 @@
+name = "izzr-pontinho"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pontinho"
+database_id = "0ad3bf15-f7e5-4c95-bcbc-3b81a876e1fb"
+migrations_dir = "migrations"

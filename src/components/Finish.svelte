@@ -1,49 +1,74 @@
 <script lang="ts">
+  import Chart from './Chart.svelte';
   import { match } from '../lib/match.svelte';
+  import { resultImage, shareImage } from '../lib/result-image';
+  import { titles } from '../lib/titles';
 
   const result = $derived(match.game.result);
-  const SUITS = ['♠', '♥', '♣', '♦'];
-  const pips = Array.from({ length: 28 }, (_, i) => ({
-    suit: SUITS[i % 4],
-    red: i % 2 === 1,
-    x: (Math.random() - 0.5) * 110,
-    lift: 25 + Math.random() * 45,
-    spin: (Math.random() - 0.5) * 720,
-    delay: Math.random() * 260,
-  }));
+  const awards = $derived(titles(match.config, match.rounds, match.game));
+
+  let charting = $state(false);
+
+  // A imagem fica pronta antes do toque: alguns navegadores só compartilham na mesma hora.
+  let image = $state.raw<File | null>(null);
+  $effect(() => {
+    let current = true;
+    const when = match.endedAt ? new Date(match.endedAt) : new Date();
+    image = null;
+    resultImage(match.game, awards, when).then(
+      (file) => current && (image = file),
+      () => {},
+    );
+    return () => (current = false);
+  });
 </script>
 
 <section class="finish" role="status">
   {#if result.kind === 'won'}
-    <div class="pips" aria-hidden="true">
-      {#each pips as p}
-        <span
-          class={{ red: p.red }}
-          style:--x="{p.x}vmin"
-          style:--lift="{-p.lift}dvh"
-          style:--spin="{p.spin}deg"
-          style:animation-delay="{p.delay}ms">{p.suit}&#xFE0E;</span
-        >
-      {/each}
-    </div>
     <h2>{result.winner.name} venceu!</h2>
     <p>{match.rounds.length === 1 ? 'Em uma rodada só' : `Em ${match.rounds.length} rodadas`}, com {result.winner.total} pontos.</p>
   {:else}
     <h2>Empate</h2>
     <p>Todo mundo estourou na mesma rodada.</p>
   {/if}
+
+  {#if awards.length}
+    <ul>
+      {#each awards.slice(0, 3) as { id, name, title, detail } (id)}
+        <li><strong>{title}: {name}</strong><span>{detail}</span></li>
+      {/each}
+    </ul>
+  {/if}
+
   <div class="actions">
-    <button class="btn btn-main" onclick={() => match.restart()}>Novo jogo</button>
-    <button class="btn btn-quiet" onclick={() => match.undo()}>Corrigir última rodada</button>
+    {#if !match.watching}
+      <button class="btn btn-main wide" onclick={() => match.restart()}>Novo jogo</button>
+    {/if}
+    <button class="btn btn-quiet" onclick={() => (charting = true)}>Gráfico</button>
+    <button class="btn btn-quiet" disabled={!image} aria-label="Enviar resultado" onclick={() => image && shareImage(image)}>Enviar</button>
+    {#if !match.watching}
+      <button class="btn btn-quiet" aria-label="Corrigir rodada" onclick={() => match.undo()}>Corrigir</button>
+    {/if}
   </div>
 </section>
+
+{#if charting}
+  <Chart
+    config={match.config}
+    rounds={match.rounds}
+    when={match.endedAt ? new Date(match.endedAt) : new Date()}
+    onclose={() => (charting = false)}
+  />
+{/if}
 
 <style>
   .finish {
     position: relative;
     display: grid;
-    gap: 8px;
-    padding: 26px 20px 20px;
+    gap: 6px;
+    max-height: 62dvh;
+    padding: 20px 16px 16px;
+    overflow: hidden auto;
     border-radius: 16px;
     text-align: center;
     background: var(--card);
@@ -56,39 +81,35 @@
   p {
     color: var(--ink-soft);
   }
+  ul {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    gap: 1px;
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  strong {
+    font: 700 20px/1.1 var(--display);
+  }
+  li span {
+    color: var(--ink-soft);
+  }
   .actions {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
     gap: 8px;
     margin-top: 12px;
   }
-  .pips {
-    position: absolute;
-    inset: 20% 50% auto;
-    z-index: 1;
-    pointer-events: none;
+  .actions .btn {
+    padding: 0 8px;
   }
-  .pips span {
-    position: absolute;
-    font-size: 30px;
-    color: var(--ink);
-    opacity: 0;
-    animation: toss 1900ms cubic-bezier(0.2, 0.7, 0.4, 1) both;
-  }
-  .pips .red {
-    color: #e0263d;
-  }
-  @keyframes toss {
-    0% {
-      opacity: 1;
-      transform: none;
-    }
-    55% {
-      opacity: 1;
-      transform: translate(calc(var(--x) * 0.8), var(--lift)) rotate(calc(var(--spin) * 0.6));
-    }
-    100% {
-      opacity: 0;
-      transform: translate(var(--x), calc(var(--lift) * 0.35)) rotate(var(--spin));
-    }
+  .wide {
+    grid-column: 1 / -1;
   }
 </style>
